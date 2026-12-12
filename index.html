@@ -27,6 +27,25 @@ main.content.dashboard {width:100%;max-width:1500px;padding:2rem clamp(1rem,3vw,
 .dashboard .daily-layout {grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
 @media(max-width:1100px){.dashboard .dash-bottom{grid-template-columns:1fr;}}
 @media(max-width:600px){.dashboard .daily-layout{grid-template-columns:1fr;}.dashboard .elo-bar{grid-template-columns:1fr;}.dashboard .elo-bar>div:first-child{border:0;}}
+
+/* Compact dashboard: layout only */
+main.content.dashboard {max-width:1320px;padding:1.4rem clamp(1rem,2.5vw,2.2rem);}
+.dashboard header {margin-bottom:1.35rem;}
+.dashboard header h1 {font-size:clamp(2.6rem,4.6vw,4rem);}
+.dashboard header h2 {font-size:clamp(1.2rem,2.2vw,1.75rem);}
+.dashboard .dash-card {padding:1.05rem 1.2rem;border-radius:15px;}
+.dashboard .elo-bar {gap:1rem;}
+.dashboard .elo-bar strong,.dashboard .dash-stats strong {font-size:2.1rem;}
+.dashboard .dash-stats,.dashboard .dash-bottom {gap:.9rem;margin-top:.9rem;}
+.dashboard .dash-card h2 {font-size:1.2rem;margin-bottom:.75rem;padding-bottom:.6rem;}
+.dashboard .dash-card svg {max-height:255px;}
+.dashboard .daily-layout {gap:.8rem;grid-template-columns:minmax(0,250px) minmax(0,1fr);}
+.dashboard .mini-board {width:100%;max-width:250px;}
+.dashboard .daily-layout h3 {font-size:1rem;}
+.dashboard .daily-layout p {font-size:.9rem;margin:.65rem 0;}
+.dashboard .button {padding:.65rem 1rem;font-size:.9rem;}
+@media(max-width:1100px){.dashboard .dash-bottom{grid-template-columns:1fr;}}
+@media(max-width:600px){main.content.dashboard{padding:1rem;}.dashboard .daily-layout{grid-template-columns:1fr;}.dashboard .dash-card{padding:1rem;}.dashboard .mini-board{margin:auto;}}
 </style>
 </head>
 <body class="home">
