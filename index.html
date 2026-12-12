@@ -46,12 +46,27 @@ main.content.dashboard {max-width:1320px;padding:1.4rem clamp(1rem,2.5vw,2.2rem)
 .dashboard .button {padding:.65rem 1rem;font-size:.9rem;}
 @media(max-width:1100px){.dashboard .dash-bottom{grid-template-columns:1fr;}}
 @media(max-width:600px){main.content.dashboard{padding:1rem;}.dashboard .daily-layout{grid-template-columns:1fr;}.dashboard .dash-card{padding:1rem;}.dashboard .mini-board{margin:auto;}}
+
+/* MoonChess gold shimmer */
+.moon-shimmer { color:#FFD84D; }
+@supports ((background-clip:text) or (-webkit-background-clip:text)) {
+ .moon-shimmer {background:linear-gradient(105deg,#FFD84D 35%,#fff4c4 48%,#fff 50%,#FFD84D 65%);background-size:300% 100%;background-position:100% 50%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;animation:moon-shimmer 5s ease-in-out infinite;}
+}
+@keyframes moon-shimmer {0%,20%{background-position:100% 50%}65%,100%{background-position:0% 50%}}
+.dashboard .dash-card,.dashboard .button,.sidebar a.tab,.sidebar a.logo {position:relative;isolation:isolate;overflow:hidden;transition:border-color .3s ease,box-shadow .35s ease,background-color .3s ease;}
+.dashboard .dash-card::after,.dashboard .button::after,.sidebar a.tab::after,.sidebar a.logo::after {content:'';position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:radial-gradient(ellipse at 45% 35%,rgba(255,216,77,.17),transparent 65%);opacity:0;transform:translateX(-65%) scale(1.2);transition:opacity .4s ease,transform .85s cubic-bezier(.2,.7,.2,1);}
+@media (hover:hover) {
+.dashboard .dash-card:hover,.sidebar a.tab:hover {border-color:#b39a65;box-shadow:0 0 18px #ffd84d16;}
+.dashboard .dash-card:hover::after,.dashboard .button:hover::after,.sidebar a.tab:hover::after,.sidebar a.logo:hover::after {opacity:1;transform:translateX(12%) scale(1.2);}
+.dashboard .button:hover {box-shadow:0 0 18px #ffd84d40;}
+}
+@media(prefers-reduced-motion:reduce){.moon-shimmer{animation:none;background:none;color:#FFD84D;-webkit-text-fill-color:currentColor}.dashboard .dash-card::after,.dashboard .button::after,.sidebar a.tab::after,.sidebar a.logo::after{transition:none}.dashboard .dash-card,.dashboard .button,.sidebar a.tab,.sidebar a.logo{transition:none}}
 </style>
 </head>
 <body class="home">
 <div class="layout">
   <aside class="sidebar">
-    <a class="logo" href="index.html">Moonchess</a>
+    <a class="logo" href="index.html"><span class="moon-shimmer">MoonChess</span></a>
     <nav class="tabs" aria-label="Main">
       <a class="tab" href="index.html" aria-current="page">Home</a>
       <a class="tab" href="puzzles.html">Puzzles</a>
@@ -60,7 +75,7 @@ main.content.dashboard {max-width:1320px;padding:1.4rem clamp(1rem,2.5vw,2.2rem)
     </nav>
     <div class="side-coins"><span class="coin-dot"></span><span><span id="side-coins">0</span> mooncoins</span></div>
   </aside>
-  <main class="content dashboard"><header><h1>MoonChess</h1><h2>Earn Your Mastery</h2></header><section class="dash-card elo-bar"><div><span>Your ELO</span><strong id="elo">…</strong></div><div><b>Next Puzzle</b><p id="next-info">Loading…</p></div><a class="button" id="next-link" href="puzzles.html">Solve Next Puzzle →</a></section><section class="dash-stats"><div class="dash-card"><strong id="library-count">10,000</strong>Chess Puzzles</div><div class="dash-card"><strong>3</strong>Puzzle Categories</div><div class="dash-card"><strong>24</strong>Achievements</div></section><section class="dash-bottom"><a class="dash-card graph-link" href="profile.html#graph"><h2>Your ELO Graph <span>→</span></h2><div id="chart"></div></a><article class="dash-card"><h2>Puzzle of the Day</h2><div class="daily-layout"><div id="daily-board" class="mini-board"></div><div><h3 id="daily-title"></h3><p>A new challenge every day.</p><p id="daily-reward">25 MoonCoins for today's solve</p><a class="button" href="puzzles.html?daily=1">Solve Today's Puzzle →</a></div></div></article></section><p id="home-note"></p></main></div>
+  <main class="content dashboard"><header><h1><span class="moon-shimmer">MoonChess</span></h1><h2>Earn Your Mastery</h2></header><section class="dash-card elo-bar"><div><span>Your ELO</span><strong id="elo">…</strong></div><div><b>Next Puzzle</b><p id="next-info">Loading…</p></div><a class="button" id="next-link" href="puzzles.html">Solve Next Puzzle →</a></section><section class="dash-stats"><div class="dash-card"><strong id="library-count">10,000</strong>Chess Puzzles</div><div class="dash-card"><strong>3</strong>Puzzle Categories</div><div class="dash-card"><strong>24</strong>Achievements</div></section><section class="dash-bottom"><a class="dash-card graph-link" href="profile.html#graph"><h2>Your ELO Graph <span>→</span></h2><div id="chart"></div></a><article class="dash-card"><h2>Puzzle of the Day</h2><div class="daily-layout"><div id="daily-board" class="mini-board"></div><div><h3 id="daily-title"></h3><p>A new challenge every day.</p><p id="daily-reward">25 MoonCoins for today's solve</p><a class="button" href="puzzles.html?daily=1">Solve Today's Puzzle →</a></div></div></article></section><p id="home-note"></p></main></div>
 <script src="mate1.js?v=10000"></script><script src="mate2.js?v=10000"></script><script src="mate3.js?v=10000"></script><script type="module">
 import {requireSession,watchProfile} from './account.js?v=3';import {pools,day,dailyPuzzle,nextPuzzle,graph,preview} from './dashboard.js?v=1';
 const $=id=>document.getElementById(id);const daily=dailyPuzzle();$('library-count').textContent=pools.length.toLocaleString();preview($('daily-board'),daily);$('daily-title').textContent='Mate in '+daily.mate+' · Rated '+daily.rating;
