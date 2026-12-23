@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Play vs Bot | MoonChess</title>
+<meta name="description" content="Play chess against the MoonChess Engine with six adjustable difficulty levels.">
+<link rel="icon" type="image/png" href="/favicon.png?v=2">
+<link rel="stylesheet" href="style.css?v=progression1">
+<style>    .sq {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 0;
+      padding: 0;
+      font: inherit;
+      font-size: clamp(20px, 5vw, 56px);
+      line-height: 1;
+      cursor: pointer;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .sq.light {
+      background: #B9A5E3;
+    }
+
+    .sq.dark {
+      background: #6B4BA3;
+    }
+
+
+    /* Chess coordinates: rank on the left, file along the bottom. */
+    .sq .coordinate {
+      position: absolute;
+      z-index: 4;
+      pointer-events: none;
+      font-family: Arial, sans-serif;
+      font-size: clamp(9px, 1.2vw, 12px);
+      font-weight: 700;
+      line-height: 1;
+      user-select: none;
+    }
+    .sq.light .coordinate { color: #49316f; }
+    .sq.dark .coordinate { color: #e9dcff; }
+    .sq .rank-label { top: 4px; left: 4px; }
+    .sq .file-label { bottom: 4px; right: 4px; }
+
+    .sq.last::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: rgba(255, 216, 77, 0.35);
+      pointer-events: none;
+    }
+
+    .sq.selected,
+    .sq.hint {
+      box-shadow: inset 0 0 0 4px #FFD84D;
+    }
+
+    .piece {
+      position: relative;
+      z-index: 1;
+      font-family: "DejaVu Sans", "Segoe UI Symbol", sans-serif;
+      cursor: grab;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+      pointer-events: none;
+    }
+
+    .piece.w {
+      color: #FFF6D6;
+      text-shadow:
+        0 2px 2px #1E1033,
+        1px 0 #1E1033,
+        -1px 0 #1E1033;
+    }
+
+    .piece.b {
+      color: #1E1033;
+      text-shadow: 0 1px 1px #F5F0FA;
+    }
+
+    .sq.dragging .piece {
+      opacity: 0;
+    }
+
+    .drag-piece {
+      position: fixed;
+      z-index: 9999;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: "DejaVu Sans", "Segoe UI Symbol", sans-serif;
+      line-height: 1;
+      transform: translate(-50%, -65%) scale(1.2);
+      filter: drop-shadow(0 12px 8px rgba(0, 0, 0, 0.6));
+    }
+
+    .drag-piece.w {
+      color: #FFF6D6;
+      text-shadow: 0 2px 2px #1E1033;
+    }
+
+    .drag-piece.b {
+      color: #1E1033;
+      text-shadow: 0 1px 1px #F5F0FA;
+    }
+
+    /* Chess.com-style legal move indicators. */
+    .sq.legal-dot::after {
+      content: "";
+      position: absolute;
+      width: 26%;
+      height: 26%;
+      border-radius: 50%;
+      background: rgba(30, 16, 51, 0.32);
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .sq.legal-capture::after {
+      content: "";
+      position: absolute;
+      inset: 5%;
+      border: max(4px, 0.45vw) solid rgba(30, 16, 51, 0.35);
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .sq.drop-target {
+      box-shadow: inset 0 0 0 4px #FFD84D;
+    }
+
+
+[hidden]{display:none!important}
+.bot-content{width:100%;max-width:1320px;padding:1.25rem clamp(1rem,2.6vw,2.1rem);margin:0 auto}
+.bot-heading{text-align:left;display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;flex-wrap:wrap;margin:0 0 1rem}
+.bot-heading h1{margin:0;color:#FFD84D;font-size:clamp(1.7rem,3vw,2.55rem)}
+.bot-note{color:#cbb8e8;font-size:.84rem;line-height:1.5;margin:.3rem 0}
+.bot-layout{display:grid;grid-template-columns:minmax(0,680px) minmax(285px,360px);gap:1.25rem;align-items:start;justify-content:center}
+.bot-stage{min-width:0;display:grid;gap:.6rem}
+.board{width:100%;aspect-ratio:1;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));border-radius:9px;overflow:hidden;box-shadow:0 0 0 3px #49316F;touch-action:none}
+.board .piece{width:100%;height:100%;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0}.board .piece img{display:block;max-width:100%;max-height:100%;user-select:none;-webkit-user-drag:none}
+.sq.premove{box-shadow:inset 0 0 0 4px #7fd5ff;background-color:#5f8fbe}
+.sq.in-check{box-shadow:inset 0 0 0 4px #ff657b}
+.bot-player{display:flex;align-items:center;justify-content:space-between;gap:.6rem;background:#291743;border:1px solid #59427d;border-radius:10px;padding:.65rem .85rem;text-align:left}
+.bot-player-main{display:flex;align-items:center;gap:.65rem;min-width:0}
+.bot-avatar{width:2.15rem;height:2.15rem;background:#49316f;color:#FFD84D;border-radius:9px;display:grid;place-items:center;font-size:1.5rem;flex:none}
+.bot-player-name{font-weight:750;overflow-wrap:anywhere}.bot-rating{font-size:.8rem;color:#FFD84D;white-space:nowrap}
+.bot-clock{margin-left:auto;color:#F5F0FA;font-size:1.1rem;font-weight:800;font-variant-numeric:tabular-nums;border-radius:7px;padding:.4rem .6rem;background:#170B2A;flex:none}
+.bot-clock.running{color:#FFD84D}.bot-clock.low{color:#ff9aa2}
+.bot-captures{display:flex;align-items:center;gap:0;min-height:13px}.bot-captures img{width:17px;height:17px;object-fit:contain;margin-right:-3px}
+.bot-panel{background:#291743;border:1px solid #59427d;border-radius:14px;text-align:left;padding:1rem;display:grid;gap:.85rem;min-width:0}
+.bot-panel h2{font-size:1rem;color:#FFD84D;margin:0}
+.bot-panel hr{width:100%;border:0;border-top:1px solid #59427d;margin:0}
+.bot-grid{display:grid;grid-template-columns:1fr 1fr;gap:.45rem}
+.bot-choice{display:flex;align-items:center;gap:.45rem;text-align:left;color:#F5F0FA;border-radius:9px;background:#382354;border:1px solid #665086;min-width:0;padding:.55rem;font:inherit;cursor:pointer}
+.bot-choice span:first-child{color:#FFD84D;font-size:1.4rem;flex:none}.bot-choice>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:.18rem .4rem;min-width:0}.bot-choice strong{font-size:.85rem;line-height:1.15}.bot-choice small{color:#FFD84D;font-size:.72rem;white-space:nowrap}
+.bot-choice[aria-pressed=true]{border-color:#FFD84D;box-shadow:inset 0 0 0 1px #FFD84D}.bot-choice:disabled{cursor:default;opacity:.65}
+.bot-settings{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+.bot-settings label{display:grid;gap:.4rem;font-size:.8rem;color:#cbb8e8;font-weight:650;min-width:0}
+.bot-settings select{width:100%;padding:.6rem .4rem;border-radius:7px;background:#382354;border:1px solid #665086;color:#F5F0FA;font:inherit}
+.bot-actions{display:flex;gap:.5rem;flex-wrap:wrap}
+.bot-button{border:1px solid #8066a4;color:#F5F0FA;background:#382354;border-radius:8px;padding:.63rem .8rem;font:inherit;font-weight:700;cursor:pointer}
+.bot-button.primary{border-color:#FFD84D;background:#FFD84D;color:#1E1033;flex:1}
+.bot-button:disabled{opacity:.45;cursor:not-allowed}.bot-button:hover:not(:disabled){filter:brightness(1.1)}
+.bot-button:focus-visible,.bot-choice:focus-visible,.sq:focus-visible,select:focus-visible{outline:3px solid #FFD84D;outline-offset:2px}
+.bot-result{background:#382354;border:1px solid #8066a4;border-radius:10px;padding:.85rem;text-align:center}
+.bot-result strong{font-size:1.25rem;color:#FFD84D;display:block}.bot-result.win{background:#153d2a;border-color:#48d88a}.bot-result.win strong{color:#a7f3bc}.bot-result.loss{background:#4a1b2a;border-color:#ff667f}
+#status{font-size:.91rem;margin:0;line-height:1.5;min-height:1.4rem}.bot-status.good{color:#a7f3bc}.bot-status.bad{color:#ff9aa2}
+.bot-history{max-height:200px;min-height:48px;overflow:auto;background:#1E1033;border-radius:9px;padding:.3rem}
+.bot-move-row{display:grid;grid-template-columns:2.2rem 1fr 1fr;gap:.25rem;text-align:left;padding:.38rem .5rem;border-bottom:1px solid #382354;font-size:.88rem;overflow-wrap:anywhere}
+.bot-move-row span:first-child{color:#b9a5e3}.bot-move-row:last-child{border:0}
+.promotion-panel{padding:.7rem;border:1px solid #FFD84D;border-radius:9px;background:#382354}.promotion-panel p{margin:0 0 .5rem;font-size:.85rem}.promotion-options{display:grid;grid-template-columns:repeat(4,1fr);gap:.3rem}
+.promotion-options button{padding:.3rem;background:#59427d;border:1px solid #8066a4;border-radius:7px;cursor:pointer}.promotion-options img{width:32px;height:32px;object-fit:contain}
+@media(max-width:1050px){.bot-layout{grid-template-columns:minmax(0,680px)}.bot-panel{width:100%;max-width:680px}.bot-heading{max-width:680px;margin:0 auto 1rem}}
+@media(max-width:430px){.bot-content{padding:.8rem}.bot-panel{padding:.8rem}.bot-player{padding:.45rem .55rem}.bot-player-name{font-size:.9rem}.bot-clock{font-size:.9rem}}
+</style>
+</head>
+<body class="home">
+<div class="layout">
+<aside class="sidebar">
+  <a class="logo" href="index.html"><span class="moon-shimmer">MoonChess</span></a>
+  <nav class="tabs" aria-label="Main">
+    <a class="tab" href="index.html">Home</a>
+    <a class="tab" href="puzzles.html">Puzzles</a>
+    <a class="tab" href="rush.html">Puzzle Rush</a>
+    <a class="tab" href="play.html" aria-current="page">Play vs Bot</a>
+    <a class="tab" href="profile.html">Profile</a>
+    <a class="tab" href="leaderboard.html">Leaderboard</a>
+    <span class="tab disabled" aria-disabled="true">Courses <small>Soon</small></span>
+  </nav>
+  <div class="side-coins"><span class="coin-dot"></span><span><span id="coin-count">0</span> mooncoins</span></div>
+</aside>
+<main class="content bot-content">
+  <header class="bot-heading"><h1>Play vs Bot</h1><p class="bot-note">MoonChess Engine · Unrated games</p></header>
+  <div class="bot-layout">
+    <section class="bot-stage" aria-label="Current chess game">
+      <div class="bot-player"><div class="bot-player-main"><div id="bot-symbol" class="bot-avatar" aria-hidden="true">◕</div><div><div id="bot-name" class="bot-player-name"><span id="bot-name-label">Gibbous</span> <span class="bot-rating" id="bot-elo">1200 ELO target</span></div><div id="bot-captures" class="bot-captures" aria-label="Pieces captured by bot"></div></div></div><span id="bot-clock" class="bot-clock">∞</span></div>
+      <div id="board" class="board" role="group" aria-label="Chess board" aria-disabled="true"></div>
+      <div class="bot-player"><div class="bot-player-main"><div class="bot-avatar" aria-hidden="true">♟</div><div><div id="player-name" class="bot-player-name">You</div><div id="player-captures" class="bot-captures" aria-label="Pieces captured by player"></div></div></div><span id="player-clock" class="bot-clock">∞</span></div>
+    </section>
+    <aside class="bot-panel" aria-label="Bot game controls">
+      <h2>Choose your opponent</h2>
+      <div id="bot-options" class="bot-grid" role="group" aria-label="Bot difficulty"></div>
+      <p class="bot-note">ELO numbers are difficulty targets, not verified engine ratings.</p>
+      <div class="bot-settings">
+        <label>Play as<select id="color-choice"><option value="w">White</option><option value="b">Black</option><option value="random">Random</option></select></label>
+        <label>Time control<select id="clock-choice"><option value="0">Unlimited</option><option value="3">3 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option></select></label>
+      </div>
+      <div class="bot-actions"><button id="start-btn" class="bot-button primary" type="button" disabled>Play bot</button><button id="undo-btn" class="bot-button" type="button" disabled>Undo</button><button id="resign-btn" class="bot-button" type="button" disabled>Resign</button></div>
+      <div id="result" class="bot-result" hidden><strong id="result-title"></strong><p id="result-detail" class="bot-note"></p></div>
+      <p id="status" class="bot-status" role="status" aria-live="polite">Checking account…</p><p id="engine-notice" class="bot-note" hidden>Background engine unavailable; playing in lightweight fallback mode.</p>
+      <button type="button" id="cancel-premove" class="bot-button" hidden>Cancel premove (Esc)</button>
+      <div class="promotion-panel" id="promotion" hidden><p>Choose a promotion piece</p><div class="promotion-options" id="promotion-options"></div></div>
+      <hr>
+      <h2>Move history</h2>
+      <div id="move-history" class="bot-history" aria-label="Chess move history"><p class="bot-note">No moves yet.</p></div>
+      <div class="bot-actions"><button type="button" id="sound-btn" class="bot-button" aria-pressed="true">Sound: On</button><button type="button" id="flip-btn" class="bot-button">Flip board</button></div>
+      <p class="bot-note">Bot games do not change your puzzle ELO, XP, streak or MoonCoins. Premoves are available while the bot thinks.</p>
+    </aside>
+  </div>
+</main>
+</div>
+<script type="module" src="play.js?v=1"></script>
+</body>
+</html>
