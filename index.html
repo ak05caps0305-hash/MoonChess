@@ -87,4 +87,8 @@ import {requireSession,watchProfile} from './account.js?v=4';import {pools,day,d
 import {renderProgress} from './progression.js?v=1';
 const $=id=>document.getElementById(id);const daily=dailyPuzzle();$('library-count').textContent=pools.length.toLocaleString();preview($('daily-board'),daily);$('daily-title').textContent='Mate in '+daily.mate+' · Rated '+daily.rating;
 function render(data,guest=false){renderProgress($('home-progression'),data,guest);$('side-coins').textContent=data.coins??0;$('elo').textContent=data.rating??1000;const next=nextPuzzle(data.rating??1000,data.solved??[],data.failed??[]);$('next-info').textContent='Mate in '+next.mate+' · Rated '+next.rating;$('next-link').href='puzzles.html?id='+encodeURIComponent(next.id);graph($('chart'),data);$('daily-reward').textContent=guest?'Sign in to earn MoonCoins':data.dailyDay===day()?'Daily reward claimed':'25 MoonCoins + 25 XP for today’s solve';$('home-note').textContent=guest?'Guest mode: progress is not saved.':'';}
-requireSession(user=>user?watchProfile(user.uid,data=>render(data)):render({},true));</script></body></html>
+requireSession(user=>user?watchProfile(user.uid,data=>render(data)):render({},true));
+</script>
+<script defer src="legal.js?v=1"></script>     
+</body>
+</html>
