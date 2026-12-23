@@ -1,0 +1,28 @@
+FIREBASE RULE CHANGE (do not replace all of your rules)
+In Firebase Console > Firestore Database > Rules, find the match /users/{uid}
+section (it may use {userId} on older rules). In that section ONLY, replace:
+      allow delete: if false;
+
+With this rule, assuming your current helper is signedInAs(uid):
+      allow delete: if signedInAs(uid)
+        && request.auth.token.auth_time is int
+        && request.auth.token.auth_time * 1000 >= request.time.toMillis() - 300000
+        && request.auth.token.auth_time * 1000 <= request.time.toMillis();
+
+If there is no signedInAs(uid) helper, use your actual document wildcard
+variable in this equivalent version (example with {uid}):
+      allow delete: if request.auth != null && request.auth.uid == uid
+        && request.auth.token.auth_time is int
+        && request.auth.token.auth_time * 1000 >= request.time.toMillis() - 300000
+        && request.auth.token.auth_time * 1000 <= request.time.toMillis();
+
+Do not change the /leaderboard/{uid} delete rule. It should already allow the
+owner to remove their own leaderboard entry, for example:
+      allow delete: if signedInAs(uid);
+
+Do not modify read, create or update access. The rule permits deletion only
+by the document's owner with a recent Firebase sign-in/reauthentication.
+Publish the rules. If you keep a firestore.rules file in GitHub, apply the
+same single edit there too. A GitHub edit alone does not publish Firebase
+rules. If any part of your live rules differs, send them for review before
+changing anything. Test using a disposable account, never your main account.

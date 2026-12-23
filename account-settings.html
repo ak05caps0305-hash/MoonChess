@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Account Settings | MoonChess</title><meta name="description" content="Manage and delete your MoonChess account and download your saved account data.">
+<link rel="icon" type="image/png" href="/favicon.png?v=2">
+<link rel="stylesheet" href="legal.css?v=1">
+<script defer src="legal.js?v=1"></script>
+</head><body class="mc-legal-page">
+<header class="mc-legal-header"><div class="mc-legal-header-inner"><a class="mc-legal-brand" href="index.html">MoonChess</a><a class="mc-legal-back" href="index.html">← Back to MoonChess</a></div></header>
+<main class="mc-legal-main"><h1>Account Settings</h1>
+
+<p class="mc-legal-intro">Manage your saved progress and personal information. These tools are available to registered players.</p>
+<p class="mc-legal-status" id="account-status" role="status" aria-live="polite">Checking your sign-in…</p>
+<div class="mc-legal-card" id="account-guest" hidden><h2>Sign in to manage your account</h2><p>Guests do not have an account to delete. Guest settings and local scores can be cleared using your browser's site-data controls.</p><a class="mc-legal-btn primary" href="auth.html">Sign in</a></div>
+<div id="account-controls" hidden>
+<div class="mc-legal-card"><h2>Your account</h2><p id="account-name"></p><p id="account-email"></p>
+<div class="mc-legal-actions"><button class="mc-legal-btn primary" type="button" id="export-data">Download my data</button><a class="mc-legal-btn" href="profile.html">View profile</a></div>
+<p class="mc-legal-meta">The download includes active profile and leaderboard records, not passwords, backups or provider logs. Save the file privately.</p></div>
+<div class="mc-legal-card mc-legal-danger"><h2>Delete account</h2><p>This permanently removes your active profile, leaderboard entry and Firebase sign-in account. Your saved puzzle history, rating, XP, streaks and MoonCoins cannot be restored through this page.</p>
+<p>For security, enter your password and type <strong>DELETE</strong>. Make sure your internet connection is stable before continuing.</p>
+<form id="delete-form" class="mc-legal-form" autocomplete="off">
+<label for="delete-password">Account password</label><input type="password" id="delete-password" autocomplete="current-password" required>
+<label for="delete-confirm">Type DELETE to confirm</label><input type="text" id="delete-confirm" autocapitalize="characters" autocomplete="off" required>
+<div class="mc-legal-actions"><button class="mc-legal-btn danger" id="delete-account" type="submit" disabled>Delete my account permanently</button></div>
+</form><p class="mc-legal-status" id="delete-status" role="status" aria-live="polite"></p>
+<p class="mc-legal-meta">If deletion cannot finish, retry here while signed in or contact support. Do not send us your password.</p></div>
+</div>
+<div class="mc-legal-card" id="account-deleted" hidden><h2>Account deleted</h2><p>Your active account and profile records were deleted. You are no longer signed in.</p><a class="mc-legal-btn primary" href="auth.html">Return to MoonChess</a></div>
+<p>For a privacy request or help with account deletion, email <a href="mailto:moonchesssupport@gmail.com">moonchesssupport@gmail.com</a>.</p>
+
+</main><script type="module" src="privacy-account.js?v=1"></script></body></html>
