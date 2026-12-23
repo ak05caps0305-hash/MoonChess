@@ -314,6 +314,24 @@
     .rush-content .controls{margin-top:.8rem}
     @media(max-width:1000px){.rush-content .puzzle-wrap{align-items:center;flex-direction:column}.rush-content .board{width:min(100%,520px);flex:none}.rush-content .puzzle-panel{width:min(100%,520px);max-width:520px;flex:none}.rush-head,.rush-stats{max-width:520px;margin-left:auto;margin-right:auto}}
     @media(max-width:520px){.rush-content{padding:.85rem}.rush-stat{padding:.55rem .5rem}.rush-stats{gap:.35rem}.rush-stat > span:first-child{font-size:.65rem}.rush-stat strong{font-size:1.2rem}.rush-lives{letter-spacing:0}.rush-head h1{font-size:1.8rem}.rush-content .puzzle-panel{padding:.9rem}}
+/* Larger Puzzle Rush board */
+@media (min-width: 1001px) {
+  .rush-content .puzzle-wrap {
+    max-width: 1120px;
+    gap: 1.5rem;
+  }
+
+  .rush-content .board {
+    width: min(100%, 680px);
+    max-width: 680px;
+    flex: 1 1 680px;
+  }
+
+  .rush-content .puzzle-panel {
+    max-width: 380px;
+    flex: 1 1 310px;
+  }
+}
 </style>
 </head>
 <body class="home">
