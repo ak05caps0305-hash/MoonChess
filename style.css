@@ -310,3 +310,35 @@ h1 {
 @media(max-width:380px){.mc-progress{grid-template-columns:1fr}.mc-streak-milestones{grid-template-columns:1fr 1fr}}
 @media(prefers-reduced-motion:reduce){.moon-shimmer{animation:none;background:none;color:#FFD84D;-webkit-text-fill-color:currentColor}.mc-track>div{transition:none}}
 .mc-leaderboard [hidden]{display:none!important}
+
+/* MoonChess starry background */
+
+body {
+  isolation: isolate;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+
+  background-image:
+    radial-gradient(circle at 20% 30%, #FFFFFF 0.7px, transparent 1.5px),
+    radial-gradient(circle at 75% 65%, #B9A5E3 1px, transparent 1.8px),
+    radial-gradient(circle at 45% 80%, #FFFFFF 0.6px, transparent 1.4px),
+    radial-gradient(circle at 85% 15%, #FFD84D 1px, transparent 2px),
+    radial-gradient(circle at 10% 60%, #B9A5E3 0.8px, transparent 1.6px),
+    radial-gradient(circle at 60% 40%, #FFFFFF 0.5px, transparent 1.3px);
+
+  background-size:
+    173px 197px,
+    269px 231px,
+    149px 283px,
+    347px 293px,
+    223px 317px,
+    137px 179px;
+
+  opacity: 0.45;
+}
