@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leaderboard | MoonChess</title>
+<link rel="icon" type="image/png" href="Untitled Design.png">
+<link rel="stylesheet" href="style.css?v=progression1">
+</head>
+<body class="home">
+<div class="layout">
+<aside class="sidebar">
+  <a class="logo" href="index.html"><span class="moon-shimmer">MoonChess</span></a>
+  <nav class="tabs" aria-label="Main">
+    <a class="tab" href="index.html">Home</a><a class="tab" href="puzzles.html">Puzzles</a><a class="tab" href="profile.html">Profile</a><a class="tab" href="leaderboard.html" aria-current="page">Leaderboard</a><span class="tab disabled" aria-disabled="true">Courses <small>Soon</small></span>
+  </nav>
+  <div class="side-coins"><span class="coin-dot"></span><span><span id="side-coins">0</span> mooncoins</span></div>
+</aside>
+<main class="content mc-leaderboard">
+  <h1>Leaderboard</h1><p class="mc-small">Compare your puzzle rating and weekly puzzle progress with other players.</p>
+  <section class="mc-board-card">
+    <h2>Join the leaderboard</h2>
+    <p class="mc-small">Joining shares your username, puzzle rating, XP and weekly number of new puzzles solved. Your email and private account details stay private. You can leave at any time.</p>
+    <div class="mc-board-actions"><button class="mc-secondary" id="join" hidden>Join leaderboard</button><button class="mc-secondary" id="leave" hidden>Leave leaderboard</button><a id="signin" href="auth.html" class="button" hidden>Sign in to join</a></div>
+    <p id="join-status" class="mc-small" role="status">Checking your account…</p>
+  </section>
+  <section class="mc-board-card">
+    <div class="mc-board-actions"><button class="mc-secondary" id="global" aria-pressed="true">Global rating</button><button class="mc-secondary" id="weekly" aria-pressed="false">Weekly puzzles</button><button id="refresh" class="mc-secondary">Refresh</button></div>
+    <p class="mc-small" id="board-description">Top 50 opted-in players by puzzle rating.</p>
+    <div class="mc-table-wrap"><table class="mc-table"><thead><tr><th scope="col">#</th><th scope="col">Player</th><th scope="col" id="score-heading">Rating</th><th scope="col">Rank</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <p id="table-status" role="status" class="mc-small">Loading rankings…</p>
+  </section>
+</main>
+</div>
+<script type="module">
+import {requireSession,watchProfile,syncLeaderboard,leaveLeaderboard,getLeaderboard} from './account.js?v=4';
+import {rankFor} from './progression.js?v=1';
+const $=id=>document.getElementById(id);
+let user=null,joined=false,weekly=false,request=0;
+function controls(){ $('join').hidden=!user||joined;$('leave').hidden=!user||!joined;$('signin').hidden=!!user;$('join-status').textContent=user?(joined?'You are on the public leaderboard.':'You are not listed.'):'Guests can view rankings but cannot join.'; }
+async function load(){
+  const seq=++request; $('global').setAttribute('aria-pressed',String(!weekly));$('weekly').setAttribute('aria-pressed',String(weekly));
+  $('score-heading').textContent=weekly?'Solved':'Rating';$('board-description').textContent=weekly?'Top 50 by new puzzles solved this week. Resets Mondays at 00:00 UTC.':'Top 50 opted-in players by puzzle rating.';
+  $('rows').replaceChildren();$('table-status').textContent='Loading rankings…';
+  try{
+    const rows=await getLeaderboard(weekly);if(seq!==request)return;
+    rows.forEach((entry,i)=>{const tr=document.createElement('tr');if(entry.id===user?.uid)tr.className='mc-own';
+      for(const value of [i+1,entry.username+(entry.id===user?.uid?' (you)':''),weekly?entry.weeklySolved:entry.rating,rankFor(entry.rating).name]){const td=document.createElement('td');td.textContent=value;tr.append(td);}$('rows').append(tr);
+    });
+    $('table-status').textContent=rows.length?'':'No players listed yet.';
+  }catch(e){if(seq===request)$('table-status').textContent='Could not load rankings. Check the connection and Firestore rules.';console.warn(e);}
+}
+$('global').onclick=()=>{weekly=false;load();};$('weekly').onclick=()=>{weekly=true;load();};$('refresh').onclick=load;
+async function change(join){
+  if(!user)return;$('join').disabled=$('leave').disabled=true;
+  try{if(join)await syncLeaderboard(user.uid,true);else await leaveLeaderboard(user.uid);joined=join;controls();await load();}
+  catch(e){console.warn(e);$('join-status').textContent='Could not update participation. Please try again.';}
+  finally{$('join').disabled=$('leave').disabled=false;}
+}
+$('join').onclick=()=>change(true);$('leave').onclick=()=>change(false);
+requireSession(async u=>{user=u;if(u){watchProfile(u.uid,p=>{$('side-coins').textContent=p.coins??0;});try{joined=await syncLeaderboard(u.uid);}catch(e){console.warn(e);$('join-status').textContent='Could not check participation. Refresh to retry.';load();return;}}controls();load();});
+</script>
+</body>
+</html>

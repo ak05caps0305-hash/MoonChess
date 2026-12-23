@@ -1,112 +1,119 @@
-
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function signedInAs(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function isToday(d) {
+      return d is int && d >= 0
+        && d * 86400000 <= request.time.toMillis()
+        && (d + 1) * 86400000 > request.time.toMillis();
+    }
+    function isCurrentWeek(w) {
+      return w is int && w >= 0 && (w + 3) % 7 == 0
+        && w * 86400000 <= request.time.toMillis()
+        && (w + 7) * 86400000 > request.time.toMillis();
+    }
     match /users/{uid} {
-
-      function owner() {
-        return request.auth != null
-          && request.auth.uid == uid;
+      function old() { return resource.data; }
+      function n() { return request.resource.data; }
+      function r() { return old().get('rating', 1000); }
+      function keys(k) { return n().diff(old()).affectedKeys().hasOnly(k); }
+      function appendOne(a,b) {
+        return b is list && b.size() == a.size()+1
+          && b.hasAll(a) && b.toSet().size() == a.toSet().size()+1;
       }
-
-      function old() {
-        return resource.data;
-      }
-
-      function n() {
-        return request.resource.data;
-      }
-
-      function r() {
-        return old().get('rating', 1000);
-      }
-
-      function keys(k) {
-        return n().diff(old()).affectedKeys().hasOnly(k);
-      }
-
-      function appendOne(a, b) {
-        return b is list
-          && b.size() == a.size() + 1
-          && b.hasAll(a);
-      }
-
       function history() {
         return n().ratingHistory is list
           && n().ratingHistory.size() <= 500
           && n().ratingHistory.size() > 0
-          && n().ratingHistory[n().ratingHistory.size() - 1] == n().rating;
+          && n().ratingHistory[n().ratingHistory.size()-1] == n().rating;
       }
-
       function daily() {
-        return n().dailyDay is int
-          && n().dailyDay > old().get('dailyDay', -1)
-          && n().dailyDay * 86400000 <= request.time.toMillis()
-          && (n().dailyDay + 1) * 86400000 > request.time.toMillis();
+        return isToday(n().dailyDay) && n().dailyDay > old().get('dailyDay', -1);
       }
-
-      allow read: if owner();
-
-      allow create: if owner()
-        && n().keys().hasOnly([
-          'username', 'email', 'coins', 'solved',
-          'failed', 'rating', 'createdAt'
-        ])
-        && n().coins == 0
-        && n().solved == []
-        && n().failed == []
-        && n().rating == 1000
-        && n().username is string
-        && n().username.size() >= 3
-        && n().username.size() <= 20
+      function streakReward(s) {
+        return s == 3 ? 30 : s == 7 ? 70 : s == 14 ? 140 : s == 30 ? 300 : 0;
+      }
+      function questReward(before, after, target, reward) {
+        return before < target && after >= target ? reward : 0;
+      }
+      function previousProgress() { return old().get('progress', {}); }
+      function nextStreak(p,day) {
+        return p.get('day', -2) == day ? p.get('streak', 0)
+          : p.get('day', -2) == day-1 ? p.get('streak', 0)+1 : 1;
+      }
+      function validProgress(newSolve,dailyClaim) {
+        let p = n().progress;
+        let prev = previousProgress();
+        let streak = nextStreak(prev,p.day);
+        let sameWeek = prev.get('week', -1) == p.week;
+        let beforeSolved = sameWeek ? prev.get('weeklySolved', 0) : 0;
+        let beforeDaily = sameWeek ? prev.get('weeklyDaily', 0) : 0;
+        let bonus = dailyClaim ? (newSolve ? 15 : 25) : 0;
+        let streakBonus = p.day == prev.get('day', -2) ? 0 : streakReward(streak);
+        let quests = questReward(beforeSolved,p.weeklySolved,10,50)
+          + questReward(beforeSolved,p.weeklySolved,25,100)
+          + questReward(beforeDaily,p.weeklyDaily,3,75);
+        return p is map && p.keys().hasOnly(['day','streak','bestStreak','week','weeklySolved','weeklyDaily','extraXp'])
+          && isToday(p.day) && p.day >= prev.get('day', -2)
+          && isCurrentWeek(p.week)
+          && p.streak is int && p.streak == streak
+          && p.bestStreak is int
+          && p.bestStreak == (streak > prev.get('bestStreak',0) ? streak : prev.get('bestStreak',0))
+          && p.weeklySolved is int && p.weeklySolved == beforeSolved+(newSolve ? 1 : 0)
+          && p.weeklyDaily is int && p.weeklyDaily == beforeDaily+(dailyClaim ? 1 : 0)
+          && p.extraXp is int && p.extraXp == prev.get('extraXp',0)+bonus+streakBonus+quests;
+      }
+      function freshReward() {
+        return keys(['coins','solved','rating','ratingHistory','dailyDay','progress'])
+          && appendOne(old().solved,n().solved)
+          && n().rating is int && n().rating >= r()+1 && n().rating <= r()+5 && history()
+          && (
+            (n().coins == old().coins+10
+              && n().get('dailyDay',-1) == old().get('dailyDay',-1)
+              && validProgress(true,false))
+            || (n().coins == old().coins+25 && daily() && validProgress(true,true))
+          );
+      }
+      function dailyReplay() {
+        return keys(['coins','dailyDay','progress'])
+          && n().coins == old().coins+25 && daily() && validProgress(false,true);
+      }
+      function wrongMove() {
+        return keys(['rating','failed','ratingHistory'])
+          && appendOne(old().get('failed',[]), n().failed)
+          && n().rating is int && n().rating >= 0 && n().rating >= r()-5
+          && (n().rating < r() || (r()==0 && n().rating==0)) && history();
+      }
+      allow read: if signedInAs(uid);
+      allow create: if signedInAs(uid)
+        && n().keys().hasOnly(['username','email','coins','solved','failed','rating','createdAt'])
+        && n().coins == 0 && n().solved == [] && n().failed == []
+        && n().rating == 1000 && n().username is string
+        && n().username.size() >= 3 && n().username.size() <= 20
         && n().email == request.auth.token.email;
-
-      allow update: if owner() && (
-        (
-          keys([
-            'coins', 'solved', 'rating',
-            'ratingHistory', 'dailyDay'
-          ])
-          && appendOne(old().solved, n().solved)
-          && n().rating is int
-          && n().rating >= r() + 1
-          && n().rating <= r() + 5
-          && history()
-          && (
-            (
-              n().coins == old().coins + 10
-              && n().get('dailyDay', -1) ==
-                 old().get('dailyDay', -1)
-            )
-            ||
-            (
-              n().coins == old().coins + 25
-              && daily()
-            )
-          )
-        )
-        ||
-        (
-          keys(['rating', 'failed', 'ratingHistory'])
-          && appendOne(old().get('failed', []), n().failed)
-          && n().rating is int
-          && n().rating >= 0
-          && n().rating >= r() - 5
-          && (
-            n().rating < r()
-            || (r() == 0 && n().rating == 0)
-          )
-          && history()
-        )
-        ||
-        (
-          keys(['coins', 'dailyDay'])
-          && n().coins == old().coins + 25
-          && daily()
-        )
-      );
-
+      allow update: if signedInAs(uid) && (freshReward() || dailyReplay() || wrongMove());
       allow delete: if false;
+    }
+    match /leaderboard/{uid} {
+      // Public, opt-in data only. Private user documents remain owner-only.
+      allow get: if true;
+      allow list: if request.query.limit <= 50;
+      function validEntry() {
+        let p = get(/databases/$(database)/documents/users/$(uid)).data;
+        let n = request.resource.data;
+        let progress = p.get('progress',{});
+        let count = progress.get('week',-1) == n.week ? progress.get('weeklySolved',0) : 0;
+        return n.keys().hasOnly(['username','rating','xp','week','weeklyScore'])
+          && n.username == p.username
+          && n.rating is int && n.rating == p.get('rating',1000)
+          && n.xp is int && n.xp == p.solved.size()*10+progress.get('extraXp',0)
+          && isCurrentWeek(n.week)
+          && n.weeklyScore is int && n.weeklyScore == n.week*1000000+count;
+      }
+      allow create, update: if signedInAs(uid) && validEntry();
+      allow delete: if signedInAs(uid);
     }
   }
 }

@@ -9,7 +9,7 @@
   <title>Puzzles | Moonchess</title>
   <link rel="icon" type="image/png" href="favicon.png">
   <meta name="description" content="Solve chess puzzles and earn mooncoins.">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=progression1">
 
   <style>
     .puzzle-wrap {
@@ -290,13 +290,14 @@
 <body class="home">
   <div class="layout">
     <aside class="sidebar">
-      <a class="logo" href="index.html">Moonchess</a>
+      <a class="logo" href="index.html"><span class="moon-shimmer">MoonChess</span></a>
 
       <nav class="tabs" aria-label="Main">
         <a class="tab" href="index.html">Home</a>
         <a class="tab" href="puzzles.html" aria-current="page">Puzzles</a>
         <a class="tab" href="profile.html">Profile</a>
-        <span class="tab disabled" aria-disabled="true">
+        <a class="tab" href="leaderboard.html">Leaderboard</a>
+      <span class="tab disabled" aria-disabled="true">
           Courses <small>Soon</small>
         </span>
       </nav>
@@ -324,7 +325,7 @@
             <div class="elo-number" id="elo-number">1000</div>
             <div class="elo-change" id="elo-change"></div>
           </div>
-          <p id="account-state" style="color:#FFD84D;font-size:.9rem;margin:0 0 .5rem">Checking account...</p>
+          <div class="mc-mini-progress" id="puzzle-progression"><div class="mc-footer"><strong data-progress="level">Guest</strong><span data-progress="rank"></span></div><div class="mc-track" role="progressbar" aria-label="XP to next level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div data-progress="bar"></div></div><span class="mc-small" data-progress="next"></span></div><p id="account-state" style="color:#FFD84D;font-size:.9rem;margin:0 0 .5rem">Checking account...</p>
           <p id="puzzle-count"></p>
           <p id="rating-info" style="color:#FFD84D;font-size:.95rem"></p>
           <h1 id="puzzle-title"></h1>
@@ -335,7 +336,7 @@
             <p>
               Drag a piece to its destination, or click a piece
               and then its destination square. Finish the checkmate sequence. Registered players earn
-              10 mooncoins the first time they solve each puzzle. Guests earn no mooncoins.
+              10 mooncoins and 10 XP the first time they solve each regular puzzle. Guests earn no saved rewards.
             </p>
           </div>
 
@@ -362,9 +363,10 @@
   <script type="module">
 "use strict";
 import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm";
-import { auth, isGuest, watchProfile, awardPuzzle, penalizePuzzle } from "./account.js?v=3";
+import { auth, isGuest, watchProfile, awardPuzzle, penalizePuzzle } from "./account.js?v=4";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 
+import {renderProgress} from "./progression.js?v=1";
 import {dailyPuzzle,day} from "./dashboard.js?v=1";
 const params=new URLSearchParams(location.search);
 let dailyMode=params.get("daily")==="1", dailyStart=day();
@@ -435,6 +437,7 @@ let failureBusy = false;
 let ratingFeedback = "";
 const solvedSet = new Set();
 function applyProfile(data) {
+  renderProgress(document.getElementById("puzzle-progression"),data);
   coins = Math.max(0, Number(data?.coins) || 0);
   playerRating = Number.isFinite(data?.rating) ? data.rating : 1000;
   failedSet.clear();
@@ -463,6 +466,7 @@ function enterSession(user) {
     document.getElementById("account-state").textContent =
       "Playing as " + (user.displayName || user.email || "Member");
   } else {
+    renderProgress(document.getElementById("puzzle-progression"),{},true);
     document.getElementById("account-state").textContent = "Playing as Guest · No mooncoins";
   }
   if (!user && pools.length) loadPuzzle(initialPuzzle());
@@ -643,7 +647,7 @@ async function completePuzzle() {
   try {
     const awarded = await awardPuzzle(rewardUser, puzzle.id, puzzle.rating,dailyMode && dailyStart===day() && puzzle.id===dailyPuzzle().id);
     if (awarded.gain) showRatingFeedback('win',awarded.gain);
-    setStatus(awarded.coins ? `Checkmate! +${awarded.coins} mooncoins, +${awarded.gain} rating.` :
+    setStatus(awarded.coins ? `Checkmate! +${awarded.coins} mooncoins, +${awarded.xp} XP${awarded.gain?", +"+awarded.gain+" rating":""}.` :
       "Checkmate! You've already earned coins for this puzzle.", "good");
   } catch (error) {
     console.error("Reward could not be saved", error);
