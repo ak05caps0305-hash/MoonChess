@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Puzzle Rush | MoonChess</title>
+<meta name="description" content="Race the clock and solve increasingly challenging checkmate puzzles on MoonChess.">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="stylesheet" href="style.css?v=progression1">
+<style>
+    .puzzle-wrap {
+      max-width: 1050px;
+      margin: 0 auto;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 2rem;
+    }
+
+    .board {
+      width: min(100%, 560px);
+      flex: 1 1 480px;
+      min-width: 0;
+      aspect-ratio: 1;
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      grid-template-rows: repeat(8, minmax(0, 1fr));
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 0 0 3px #2E1A4A;
+      touch-action: none;
+    }
+
+    .elo-display { background:#291743; border:2px solid #6B4BA3; border-radius:14px; padding:1.2rem; text-align:center; margin-bottom:1.2rem; transition:background .2s,border-color .2s; }
+    .elo-display .elo-label { color:#E2D9F3; font-size:.9rem; font-weight:700; }
+    .elo-display .elo-number { font-size:clamp(3.5rem,7vw,5.5rem); line-height:1.15; font-weight:900; color:#FFD84D; }
+    .elo-display .elo-change { min-height:1.5rem; font-size:1.1rem; font-weight:800; }
+    .elo-display.elo-win { background:#153d2a; border-color:#48d88a; }
+    .elo-display.elo-win .elo-number,.elo-display.elo-win .elo-change { color:#65efa5; }
+    .elo-display.elo-loss { background:#4a1b2a; border-color:#ff667f; }
+    .elo-display.elo-loss .elo-number,.elo-display.elo-loss .elo-change { color:#ff8a9e; }
+    .puzzle-panel {
+      flex: 0 1 310px;
+      min-width: 0;
+      background: rgba(46, 26, 74, 0.35);
+      border: 2px solid #2E1A4A;
+      border-radius: 12px;
+      padding: 1.5rem;
+      text-align: left;
+    }
+
+    #puzzle-count {
+      margin: 0;
+      color: #B9A5E3;
+    }
+
+    #puzzle-title {
+      font-size: 2rem;
+      margin: 0.25rem 0 0.75rem;
+    }
+
+    #status {
+      min-height: 3em;
+      margin: 0 0 1rem;
+    }
+
+    #status.good {
+      color: #FFD84D;
+      font-weight: 700;
+    }
+
+    #status.bad {
+      color: #FF9AA2;
+    }
+
+    .instructions {
+      margin-bottom: 1.5rem;
+      color: #E2D9F3;
+      font-size: 0.95rem;
+      line-height: 1.5;
+    }
+
+    .sq {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 0;
+      padding: 0;
+      font: inherit;
+      font-size: clamp(20px, 5vw, 56px);
+      line-height: 1;
+      cursor: pointer;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .sq.light {
+      background: #B9A5E3;
+    }
+
+    .sq.dark {
+      background: #6B4BA3;
+    }
+
+
+    /* Chess coordinates: rank on the left, file along the bottom. */
+    .sq .coordinate {
+      position: absolute;
+      z-index: 4;
+      pointer-events: none;
+      font-family: Arial, sans-serif;
+      font-size: clamp(9px, 1.2vw, 12px);
+      font-weight: 700;
+      line-height: 1;
+      user-select: none;
+    }
+    .sq.light .coordinate { color: #49316f; }
+    .sq.dark .coordinate { color: #e9dcff; }
+    .sq .rank-label { top: 4px; left: 4px; }
+    .sq .file-label { bottom: 4px; right: 4px; }
+
+    .sq.last::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: rgba(255, 216, 77, 0.35);
+      pointer-events: none;
+    }
+
+    .sq.selected,
+    .sq.hint {
+      box-shadow: inset 0 0 0 4px #FFD84D;
+    }
+
+    .piece {
+      position: relative;
+      z-index: 1;
+      font-family: "DejaVu Sans", "Segoe UI Symbol", sans-serif;
+      cursor: grab;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+      pointer-events: none;
+    }
+
+    .piece.w {
+      color: #FFF6D6;
+      text-shadow:
+        0 2px 2px #1E1033,
+        1px 0 #1E1033,
+        -1px 0 #1E1033;
+    }
+
+    .piece.b {
+      color: #1E1033;
+      text-shadow: 0 1px 1px #F5F0FA;
+    }
+
+    .sq.dragging .piece {
+      opacity: 0;
+    }
+
+    .drag-piece {
+      position: fixed;
+      z-index: 9999;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: "DejaVu Sans", "Segoe UI Symbol", sans-serif;
+      line-height: 1;
+      transform: translate(-50%, -65%) scale(1.2);
+      filter: drop-shadow(0 12px 8px rgba(0, 0, 0, 0.6));
+    }
+
+    .drag-piece.w {
+      color: #FFF6D6;
+      text-shadow: 0 2px 2px #1E1033;
+    }
+
+    .drag-piece.b {
+      color: #1E1033;
+      text-shadow: 0 1px 1px #F5F0FA;
+    }
+
+    /* Chess.com-style legal move indicators. */
+    .sq.legal-dot::after {
+      content: "";
+      position: absolute;
+      width: 26%;
+      height: 26%;
+      border-radius: 50%;
+      background: rgba(30, 16, 51, 0.32);
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .sq.legal-capture::after {
+      content: "";
+      position: absolute;
+      inset: 5%;
+      border: max(4px, 0.45vw) solid rgba(30, 16, 51, 0.35);
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .sq.drop-target {
+      box-shadow: inset 0 0 0 4px #FFD84D;
+    }
+
+    .sound-control { margin-top: 1rem; }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+
+    .btn {
+      font: inherit;
+      font-weight: 700;
+      padding: 0.65rem 1.2rem;
+      border-radius: 8px;
+      border: 2px solid #6B4BA3;
+      background: transparent;
+      color: #F5F0FA;
+      cursor: pointer;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: #2E1A4A;
+    }
+
+    .btn.primary {
+      background: #FFD84D;
+      border-color: #FFD84D;
+      color: #1E1033;
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn:focus-visible,
+    .sq:focus-visible {
+      outline: 3px solid #FFD84D;
+      outline-offset: -3px;
+    }
+
+    @keyframes shake {
+      25% { transform: translateX(-6px); }
+      75% { transform: translateX(6px); }
+    }
+
+    .board.shake {
+      animation: shake 0.3s;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .board.shake {
+        animation: none;
+      }
+    }
+
+    @media (max-width: 1000px) {
+      .puzzle-wrap {
+        flex-direction: column;
+        align-items: center;
+      }
+
+      .board {
+        width: min(100%, 560px);
+        flex: none;
+      }
+
+      .puzzle-panel {
+        width: min(100%, 560px);
+        flex: none;
+      }
+    }
+  
+    [hidden]{display:none!important}
+    .rush-content{max-width:1180px;padding:1.5rem clamp(1rem,2.2vw,2rem)}
+    .rush-head{text-align:left;margin:0 0 1rem;display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+    .rush-head h1{margin:0;color:#FFD84D;font-size:clamp(1.8rem,3.6vw,2.8rem)}
+    .rush-head p{margin:0;color:#cbb8e8;font-size:.9rem}
+    .rush-stats{display:grid;grid-template-columns:1.2fr 1fr 1.15fr 1fr;gap:.65rem;margin:0 0 1rem}
+    .rush-stat{border:1px solid #665086;border-radius:12px;background:#291743;padding:.7rem .9rem;text-align:left;min-width:0}
+    .rush-stat > span:first-child{display:block;color:#cbb8e8;font-size:.75rem;font-weight:700;margin-bottom:.3rem}
+    .rush-stat strong{display:block;font-size:clamp(1.3rem,3vw,2rem);line-height:1.1;color:#FFD84D;font-variant-numeric:tabular-nums}
+    .rush-stat #timer.urgent{color:#ff8597}
+    .rush-lives{letter-spacing:.13em;white-space:nowrap}
+    .rush-lives .lost{color:#6d557f}
+    .rush-content .puzzle-wrap{gap:1.2rem;justify-content:space-between}
+    .rush-content .board{max-width:520px;flex-basis:480px}
+    .rush-content .puzzle-panel{flex:1 1 290px;max-width:380px;padding:1.15rem}
+    .rush-content .puzzle-panel h2{margin:.25rem 0 .5rem;color:#FFD84D;font-size:1.55rem}
+    .rush-content #status{min-height:2.8rem;margin:.6rem 0 1rem;line-height:1.4}
+    .rush-modes{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin:.7rem 0 1rem}
+    .rush-modes button{padding:.7rem .45rem}
+    .rush-modes button[aria-pressed=true]{border-color:#FFD84D;color:#FFD84D;background:#3a2850}
+    .rush-actions{display:flex;gap:.6rem;flex-wrap:wrap}
+    .rush-actions .primary{flex:1}
+    .rush-summary{border:1px solid #8166a6;border-radius:10px;background:#382354;text-align:center;padding:1rem;margin-bottom:1rem}
+    .rush-summary strong{font-size:2.7rem;color:#FFD84D;display:block}
+    .rush-summary p{margin:.2rem 0}
+    .rush-history{display:flex;flex-wrap:wrap;gap:.35rem;margin:.55rem 0 1rem;min-height:1.8rem}
+    .rush-history span{width:1.65rem;height:1.65rem;display:grid;place-items:center;border-radius:6px;font-weight:bold;background:#204d39;color:#9bf7bc}
+    .rush-history span.miss{background:#5b283d;color:#ffb1be}
+    .rush-muted{font-size:.9rem;line-height:1.5;color:#cbb8e8}
+    .rush-content .board[aria-disabled=true] .sq{cursor:default}
+    .rush-content .controls{margin-top:.8rem}
+    @media(max-width:1000px){.rush-content .puzzle-wrap{align-items:center;flex-direction:column}.rush-content .board{width:min(100%,520px);flex:none}.rush-content .puzzle-panel{width:min(100%,520px);max-width:520px;flex:none}.rush-head,.rush-stats{max-width:520px;margin-left:auto;margin-right:auto}}
+    @media(max-width:520px){.rush-content{padding:.85rem}.rush-stat{padding:.55rem .5rem}.rush-stats{gap:.35rem}.rush-stat > span:first-child{font-size:.65rem}.rush-stat strong{font-size:1.2rem}.rush-lives{letter-spacing:0}.rush-head h1{font-size:1.8rem}.rush-content .puzzle-panel{padding:.9rem}}
+</style>
+</head>
+<body class="home">
+<div class="layout">
+  <aside class="sidebar">
+    <a class="logo" href="index.html"><span class="moon-shimmer">MoonChess</span></a>
+    <nav class="tabs" aria-label="Main">
+      <a class="tab" href="index.html">Home</a>
+      <a class="tab" href="puzzles.html">Puzzles</a>
+      <a class="tab" href="rush.html" aria-current="page">Puzzle Rush</a>
+      <a class="tab" href="profile.html">Profile</a>
+      <a class="tab" href="leaderboard.html">Leaderboard</a>
+      <span class="tab disabled" aria-disabled="true">Courses <small>Soon</small></span>
+    </nav>
+    <div class="side-coins"><span class="coin-dot"></span><span><span id="coin-count">0</span> mooncoins</span></div>
+  </aside>
+  <main class="content rush-content">
+    <header class="rush-head"><h1>Puzzle Rush</h1><p id="account-state">Checking account…</p></header>
+    <section class="rush-stats" aria-label="Game statistics">
+      <div class="rush-stat"><span>Time left</span><strong id="timer">3:00</strong></div>
+      <div class="rush-stat"><span>Score</span><strong id="score">0</strong></div>
+      <div class="rush-stat"><span>Lives</span><strong id="lives" class="rush-lives" aria-label="3 lives remaining">♥♥♥</strong></div>
+      <div class="rush-stat"><span>Best score</span><strong id="best">0</strong></div>
+    </section>
+    <div class="puzzle-wrap">
+      <div id="board" class="board" role="group" aria-label="Chess board" aria-disabled="true"></div>
+      <div class="puzzle-panel">
+        <div id="summary" class="rush-summary" hidden aria-live="polite"><p id="result-label">Rush finished</p><strong id="final-score">0</strong><p id="result-detail"></p></div>
+        <div id="mode-picker">
+          <h2>Choose a duration</h2>
+          <div class="rush-modes" role="group" aria-label="Time limit">
+            <button type="button" class="btn" id="mode3" aria-pressed="true">3 minutes</button>
+            <button type="button" class="btn" id="mode5" aria-pressed="false">5 minutes</button>
+          </div>
+          <p class="rush-muted">Solve as many checkmates as you can. Puzzles become harder as your score rises. Each incorrect legal move costs one of your three lives.</p>
+        </div>
+        <div id="active-info" hidden>
+          <p id="puzzle-count" class="rush-muted"></p>
+          <h2 id="puzzle-title">Mate in 1</h2>
+          <p id="rating-info" class="rush-muted"></p>
+        </div>
+        <p id="status" role="status" aria-live="polite">Loading game…</p>
+        <div class="rush-actions">
+          <button type="button" class="btn primary" id="start-btn" disabled>Start Rush</button>
+          <button type="button" class="btn" id="end-btn" hidden>End run</button>
+        </div>
+        <div id="history-area" hidden><p class="rush-muted">Recent puzzles</p><div class="rush-history" id="history"></div></div>
+        <div class="controls"><button type="button" id="sound-btn" class="btn" aria-pressed="true">Sound: On</button><a class="mc-link" href="puzzles.html">Rated puzzles →</a></div>
+        <p class="rush-muted">Unrated practice. No changes to ELO, XP or MoonCoins. Personal bests are stored on this device.</p>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="mate1.js?v=10000"></script>
+<script src="mate2.js?v=10000"></script>
+<script src="mate3.js?v=10000"></script>
+<script type="module" src="rush.js?v=1"></script>
+</body>
+</html>
