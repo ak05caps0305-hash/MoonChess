@@ -1,6 +1,6 @@
 import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm";
 import { requireSession, watchProfile } from "./account.js?v=5";
-import { BOTS, getBot, chooseMove } from "./moon-engine.js?v=1";
+import { BOTS, getBot, chooseMove } from "./moon-engine-v2.js?v=2";
 const $=id=>document.getElementById(id);
 const FILES="abcdefgh";
 const PIECE_NAMES={k:"king",q:"queen",r:"rook",b:"bishop",n:"knight",p:"pawn"};
