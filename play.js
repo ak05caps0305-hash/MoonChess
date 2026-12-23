@@ -206,7 +206,7 @@ function requestBot(){
   if(workerUnavailable){setTimeout(()=>fallback(req),0);return;}
   try{
     if(!worker){
-    worker = new Worker(new URL("./moon-engine-worker-v2.js?v=2", import.meta.url), {type:"module"});
+   worker = new Worker(new URL("./moon-engine-worker-variety.js?v=1", import.meta.url), {type:"module"});
       worker.onmessage=event=>{
         const current=pendingEngine;if(!current||event.data?.id!==current.id)return;
         if(event.data.error)fallback(current);else receiveBot(current,event.data.move);
