@@ -303,6 +303,58 @@
     @keyframes result-in{from{opacity:0}to{opacity:1}}
     @media(max-width:1000px){.board-stage{width:min(100%,560px);flex:none}}
     @media(prefers-reduced-motion:reduce){.result-overlay{animation:none}}
+ /* Larger chessboard on desktop */
+@media (min-width: 1001px) {
+  .puzzle-wrap {
+    max-width: 1200px;
+    gap: 1.5rem;
+  }
+
+  .board-stage {
+    width: min(100%, 720px);
+    max-width: 720px;
+    flex: 1 1 720px;
+  }
+
+  .puzzle-panel {
+    flex: 0 1 340px;
+  }
+}
+
+/* Reduce unnecessary spacing */
+.content {
+  padding: 1.5rem;
+}
+
+/* Move controls above instructions */
+.puzzle-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.puzzle-panel .controls {
+  order: 1;
+}
+
+.puzzle-panel .sound-control {
+  order: 2;
+}
+
+.puzzle-panel .instructions {
+  order: 3;
+}
+
+/* Hide duplicate controls after completion */
+.puzzle-wrap:has(#result-overlay:not([hidden]))
+.puzzle-panel .controls {
+  display: none;
+}
+
+/* Hide instructions after completion */
+.puzzle-wrap:has(#result-overlay:not([hidden]))
+.puzzle-panel .instructions {
+  display: none;
+}
   </style>
 </head>
 
