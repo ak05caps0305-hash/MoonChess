@@ -284,6 +284,25 @@
         flex: none;
       }
     }
+
+    /* Result covers the board without changing its size. */
+    .board-stage{position:relative;flex:1 1 480px;width:min(100%,560px);max-width:560px;min-width:0;aspect-ratio:1}
+    .board-stage>.board{width:100%;height:100%;flex:none}
+    .result-overlay{position:absolute;inset:0;z-index:8;border:2px solid #92e8b1;border-radius:8px;background:rgba(14,84,44,.82);color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;padding:1rem;backdrop-filter:blur(1.5px);animation:result-in .2s ease-out}
+    .result-overlay[hidden],#retry-failure[hidden],#cancel-premove[hidden],#retry-reward[hidden]{display:none!important}
+    .result-inner{width:min(100%,320px)}
+    .result-check{display:grid;place-items:center;width:clamp(42px,15%,62px);aspect-ratio:1;margin:0 auto .7rem;border-radius:50%;background:#b0f9c5;color:#15582f;font-size:2rem;font-weight:900}
+    .result-overlay h2{font-size:clamp(1.8rem,5vw,2.7rem);margin:.2rem 0 .5rem;line-height:1.1}
+    .result-overlay p{line-height:1.45;margin:.35rem 0;font-size:clamp(.8rem,2.2vw,1rem)}
+    .result-actions{display:flex;gap:.65rem;justify-content:center;flex-wrap:wrap;margin-top:1rem}
+    .result-actions .btn{background:#e4f9e9;border-color:#e4f9e9;color:#15492c;padding:.6rem .85rem}
+    .result-actions .btn.secondary{background:transparent;color:#fff;border-color:#a0e6b9}
+    .result-actions .btn:hover:not(:disabled){background:#c8f4d7;color:#15492c}
+    .sq.premove{box-shadow:inset 0 0 0 4px #7fd5ff;background-color:#5f8fbe}
+    #cancel-premove{margin-top:.5rem;font-size:.85rem}
+    @keyframes result-in{from{opacity:0}to{opacity:1}}
+    @media(max-width:1000px){.board-stage{width:min(100%,560px);flex:none}}
+    @media(prefers-reduced-motion:reduce){.result-overlay{animation:none}}
   </style>
 </head>
 
@@ -313,12 +332,22 @@
 
     <main class="content">
       <div class="puzzle-wrap">
-        <div
-          id="board"
-          class="board"
-          role="group"
-          aria-label="Chess board"
-        ></div>
+        <div class="board-stage">
+          <div id="board" class="board" role="group" aria-label="Chess board"></div>
+          <div id="result-overlay" class="result-overlay" role="group" aria-label="Puzzle result" hidden>
+            <div class="result-inner">
+              <div class="result-check" aria-hidden="true">✓</div>
+              <h2>Correct!</h2>
+              <p id="result-rating" aria-live="polite"></p>
+              <p id="result-reward" aria-live="polite"></p>
+              <div class="result-actions">
+                <button type="button" id="result-next" class="btn">Next puzzle →</button>
+                <button type="button" id="result-replay" class="btn secondary">Play again</button>
+                <button type="button" id="retry-reward" class="btn secondary" hidden>Retry saving</button>
+              </div>
+            </div>
+          </div>
+        </div>
 
         <div class="puzzle-panel">
           <div class="elo-display" id="elo-display" aria-live="polite">
@@ -331,13 +360,15 @@
           <p id="rating-info" style="color:#FFD84D;font-size:.95rem"></p>
           <h1 id="puzzle-title"></h1>
           <p id="status" role="status" aria-live="polite"></p>
+          <button type="button" id="retry-failure" class="btn" hidden>Retry saving failed attempt</button>
+          <button type="button" id="cancel-premove" class="btn" hidden>Cancel premove (Esc)</button>
 
           <div class="instructions">
             <p><strong>How to play:</strong></p>
             <p>
               Drag a piece to its destination, or click a piece
               and then its destination square. Finish the checkmate sequence. Registered players earn
-              10 mooncoins and 10 XP the first time they solve each regular puzzle. Guests earn no saved rewards.
+              10 mooncoins and 10 XP for a first regular solve. Earn +5, +10 or +15 rating on an eligible puzzle. A wrong legal move makes that puzzle unrated for your account. Queue a premove while the opponent responds. Guests earn no saved rewards.
             </p>
           </div>
 
@@ -364,11 +395,11 @@
   <script type="module">
 "use strict";
 import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm";
-import { auth, isGuest, watchProfile, awardPuzzle, penalizePuzzle } from "./account.js?v=4";
+import { auth, isGuest, watchProfile, awardPuzzle, penalizePuzzle, ratingReward } from "./account.js?v=5";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 
 import {renderProgress} from "./progression.js?v=1";
-import {dailyPuzzle,day} from "./dashboard.js?v=1";
+import {dailyPuzzle,day} from "./dashboard.js?v=2";
 const params=new URLSearchParams(location.search);
 let dailyMode=params.get("daily")==="1", dailyStart=day();
 function initialPuzzle(){return dailyMode?dailyPuzzle():pools.find(p=>p.id===params.get("id")&&!solvedSet.has("lichess:"+p.id))||nextRandomPuzzle();}
@@ -388,6 +419,8 @@ const hintBtn = document.getElementById("hint-btn");
 const restartBtn = document.getElementById("restart-btn");
 const nextBtn = document.getElementById("next-btn");
 const soundBtn = document.getElementById("sound-btn");
+const overlay=document.getElementById("result-overlay"),resultRating=document.getElementById("result-rating"),resultReward=document.getElementById("result-reward");
+const resultNext=document.getElementById("result-next"),resultReplay=document.getElementById("result-replay"),retryReward=document.getElementById("retry-reward"),retryFailure=document.getElementById("retry-failure"),cancelPremoveBtn=document.getElementById("cancel-premove");
 const SOUND_KEY = "moonchess.sound";
 let soundOn = true;
 try { soundOn = localStorage.getItem(SOUND_KEY) !== "off"; } catch {}
@@ -435,7 +468,9 @@ let coins = 0;
 let playerRating = 1000;
 const failedSet = new Set();
 let failureBusy = false;
-let ratingFeedback = "";
+let pendingFailure=null;
+let profileLoaded=false;
+let locallyFailed=new Set();
 const solvedSet = new Set();
 function applyProfile(data) {
   renderProgress(document.getElementById("puzzle-progression"),data);
@@ -448,30 +483,55 @@ function applyProfile(data) {
   updateCoins();
   updateRatingInfo();
 }
+function failureStorageKey(uid){return "moonchess.pendingFailure.v1."+uid;}
+function readPending(uid){
+  try {
+    const v=JSON.parse(localStorage.getItem(failureStorageKey(uid))||"null");
+    return v&&v.uid===uid&&typeof v.id==="string"&&Number.isFinite(v.rating)?v:null;
+  }catch{return null;}
+}
+function persistPending(attempt){
+  try{localStorage.setItem(failureStorageKey(attempt.uid),JSON.stringify(attempt));}catch{}
+}
+function clearPending(attempt){
+  try{
+    const saved=readPending(attempt.uid);
+    if(saved?.id===attempt.id)localStorage.removeItem(failureStorageKey(attempt.uid));
+  }catch{}
+}
+function finishInitialLoad(){
+  if(!profileLoaded||pendingFailure||failureBusy||sessionReady)return;
+  sessionReady=true;
+  if(pools.length)loadPuzzle(initialPuzzle());
+  else setStatus("No puzzles found. Check mate1.js, mate2.js, and mate3.js.","bad");
+  updateControls();
+}
 function enterSession(user) {
   if (unsubscribeProfile) { unsubscribeProfile(); unsubscribeProfile = null; }
-  currentUser = user;
-  sessionReady = true;
-  coins = 0;
-  playerRating = 1000;
-  solvedSet.clear();
-  failedSet.clear();
-  ratingFeedback = "";
-  updateCoins();
+  cleanupDrag();runId++;premove=null;selected=null;thinking=false;solved=false;puzzle=null;chess=null;
+  currentUser = user;sessionReady=false;profileLoaded=false;failureBusy=false;rewardBusy=false;pendingFailure=null;
+  locallyFailed.clear();solvedSet.clear();failedSet.clear();
+  coins=0;playerRating=1000;
+  overlay.hidden=true;boardEl.inert=false;boardEl.replaceChildren();updateCoins();showRatingFeedback("",0);
   if (user) {
-    sessionReady = false;
-    unsubscribeProfile = watchProfile(user.uid, data => {
+    pendingFailure=readPending(user.uid);
+    if(pendingFailure)locallyFailed.add("lichess:"+pendingFailure.id);
+    document.getElementById("account-state").textContent="Playing as "+(user.displayName||user.email||"Member");
+    unsubscribeProfile=watchProfile(user.uid,data=>{
+      if(currentUser?.uid!==user.uid)return;
       applyProfile(data);
-      if (!sessionReady) { sessionReady = true; loadPuzzle(initialPuzzle()); }
+      if(!profileLoaded){
+        profileLoaded=true;
+        if(pendingFailure)void saveFailedAttempt();
+        else finishInitialLoad();
+      }
     });
-    document.getElementById("account-state").textContent =
-      "Playing as " + (user.displayName || user.email || "Member");
   } else {
     renderProgress(document.getElementById("puzzle-progression"),{},true);
-    document.getElementById("account-state").textContent = "Playing as Guest · No mooncoins";
+    document.getElementById("account-state").textContent="Playing as Guest · No mooncoins";
+    profileLoaded=true;finishInitialLoad();
   }
-  if (!user && pools.length) loadPuzzle(initialPuzzle());
-  updateRatingInfo();
+  updateRatingInfo();updateControls();
 }
 const pools = [
   ...MOONCHESS_MATEIN1.map(p=>({...p, mate:1})),
@@ -485,6 +545,7 @@ let playerColor="w";
 let step=0;
 let selected=null;
 let hintSquare=null;
+let premove=null;
 let lastMove=[];
 let solved=false;
 let thinking=false;
@@ -501,24 +562,35 @@ function shuffle(a) {
   for(let i=a.length-1;i>0;i--) { const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; }
   return a;
 }
-function nextRandomPuzzle() {
-  const unsolved = pools.filter(p => !solvedSet.has('lichess:' + p.id));
-  const source = unsolved.length ? unsolved : pools;
-  if (!source.length) return null;
-  // Start at ±50; expand only if no puzzle exists in that band.
-  let distance = 50;
-  let choices = source.filter(p => Math.abs(p.rating - playerRating) <= distance);
-  while (!choices.length && distance < 3000) {
-    distance += 50;
-    choices = source.filter(p => Math.abs(p.rating - playerRating) <= distance);
-  }
-  return choices[Math.floor(Math.random() * choices.length)] || source[0];
+function isFailed(id){const key="lichess:"+id;return failedSet.has(key)||locallyFailed.has(key);}
+function nextRandomPuzzle(exclude=null) {
+  const unsolved=pools.filter(p=>!solvedSet.has("lichess:"+p.id));
+  const rated=unsolved.filter(p=>!isFailed(p.id));
+  let source=rated.length?rated:unsolved.length?unsolved:pools;
+  if(source.length>1&&exclude!==null)source=source.filter(p=>String(p.id)!==String(exclude));
+  if(!source.length)return null;
+  let distance=50,choices=source.filter(p=>Math.abs(p.rating-playerRating)<=distance);
+  while(!choices.length&&distance<3000){distance+=50;choices=source.filter(p=>Math.abs(p.rating-playerRating)<=distance);}
+  return choices[Math.floor(Math.random()*choices.length)]||source[0];
 }
 function updateRatingInfo() {
-  const el = document.getElementById('rating-info');
-  if (!el) return;
-  el.textContent = puzzle ? 'Puzzle difficulty: ' + puzzle.rating : '';
-  document.getElementById('elo-number').textContent = playerRating;
+  const el=document.getElementById("rating-info");
+  if(!el)return;
+  document.getElementById("elo-number").textContent=playerRating;
+  if(!puzzle){el.textContent="";return;}
+  const key="lichess:"+puzzle.id;
+  const note=!currentUser?"Guest · Unrated":isFailed(puzzle.id)?"Practice · No ELO after a mistake":solvedSet.has(key)?"Replay · Already solved":"Potential reward: +"+ratingReward(playerRating,puzzle.rating)+" ELO";
+  el.textContent="Puzzle difficulty: "+puzzle.rating+" · "+note;
+}
+function updateControls(){
+  const blocked=!sessionReady||failureBusy||!!pendingFailure||rewardBusy;
+  hintBtn.disabled=blocked||solved||thinking;
+  restartBtn.disabled=blocked;nextBtn.disabled=blocked;
+  resultNext.disabled=blocked;resultReplay.disabled=blocked;
+  retryReward.disabled=rewardBusy;
+  retryFailure.hidden=!pendingFailure||failureBusy;
+  cancelPremoveBtn.hidden=!premove;
+  boardEl.setAttribute("aria-disabled",String(blocked||solved));
 }
 function showRatingFeedback(kind, amount) {
   const display = document.getElementById('elo-display');
@@ -526,25 +598,44 @@ function showRatingFeedback(kind, amount) {
   if (kind) display.classList.add(kind === 'win' ? 'elo-win' : 'elo-loss');
   document.getElementById('elo-change').textContent = kind ? (kind === 'win' ? '+' : '-') + amount + ' rating' : '';
 }
-async function recordWrongMove() {
-  if (!currentUser || !puzzle || failureBusy) return;
-  const key = 'lichess:' + puzzle.id;
-  if (failedSet.has(key) || solvedSet.has(key)) return;
-  failureBusy = true;
-  const uid = currentUser.uid, id = puzzle.id, rating = puzzle.rating;
-  try {
-    const loss = await penalizePuzzle(uid,id,rating);
-    if (loss) {
-      failedSet.add(key);
-      if (puzzle?.id === id && currentUser?.uid === uid) {
-        showRatingFeedback('loss',loss);
-        setStatus('Incorrect move! -' + loss + ' rating. Try again.','bad');
-      }
+async function saveFailedAttempt(){
+  if(!pendingFailure||failureBusy||!currentUser)return;
+  const attempt=pendingFailure;
+  failureBusy=true;
+  setStatus("Incorrect move. Saving your rating lock…","bad");
+  updateControls();
+  try{
+    const loss=await penalizePuzzle(attempt.uid,attempt.id,attempt.rating);
+    clearPending(attempt);
+    if(currentUser?.uid!==attempt.uid||pendingFailure!==attempt)return;
+    locallyFailed.add("lichess:"+attempt.id);
+    failedSet.add("lichess:"+attempt.id);pendingFailure=null;
+    if(puzzle&&String(puzzle.id)===attempt.id){
+      if(loss)showRatingFeedback("loss",loss);
+      setStatus((loss?"Incorrect! −"+loss+" rating. ":"Incorrect. ")+"No more ELO for this puzzle. Try again.","bad");
     }
-  } catch (error) {
-    console.error('Rating penalty could not be saved',error);
-    if (puzzle?.id === id) setStatus('Incorrect move. Rating could not be saved; check your connection.','bad');
-  } finally { failureBusy = false; }
+    updateRatingInfo();
+  }catch(error){
+    if(currentUser?.uid===attempt.uid&&pendingFailure===attempt){
+      console.error("Rating penalty could not be saved",error);
+      setStatus("Failed attempt could not be saved. Retry saving before continuing.","bad");
+    }
+  }finally{
+    if(currentUser?.uid===attempt.uid){
+      failureBusy=false;finishInitialLoad();updateControls();
+    }
+  }
+}
+function recordWrongMove(){
+  if(!currentUser){setStatus("Not quite — try again!","bad");return;}
+  const key="lichess:"+puzzle.id;
+  if(solvedSet.has(key)){setStatus("Incorrect. This is an unrated replay. Try again.","bad");return;}
+  if(isFailed(puzzle.id)){setStatus("Incorrect. No more ELO for this puzzle. Try again.","bad");return;}
+  if(pendingFailure||failureBusy)return;
+  pendingFailure={uid:currentUser.uid,id:String(puzzle.id),rating:Number(puzzle.rating)};
+  locallyFailed.add(key);persistPending(pendingFailure);
+  updateRatingInfo();
+  void saveFailedAttempt();
 }
 function pieceAt(index) {
   const piece=chess.get(sqName(index));
@@ -555,14 +646,17 @@ function playUci(uci) {
   catch { return null; }
 }
 function showTurn() {
-  setStatus((playerColor==="w" ? "White" : "Black") + " to move. Find the mate in " + puzzle.mate + ".");
+  setStatus((playerColor==="w" ? "White" : "Black") + " to move. Find the mate in " + puzzle.mate + "."+(currentUser&&isFailed(puzzle.id)?" Unrated practice.":""));
 }
 function loadPuzzle(newPuzzle) {
   cleanupDrag();
   runId++;
+  premove=null;
+  overlay.hidden=true;boardEl.inert=false;retryReward.hidden=true;
+  if(!newPuzzle){puzzle=null;chess=null;boardEl.replaceChildren();setStatus("No puzzles found.","bad");updateControls();return;}
   puzzle=newPuzzle;
   try { chess=new Chess(puzzle.fen); }
-  catch(e) { console.error("Bad puzzle FEN",puzzle.id,e); setStatus("Could not load this puzzle. Try Next puzzle.","bad"); return; }
+  catch(e) { console.error("Bad puzzle FEN",puzzle.id,e); chess=null;boardEl.replaceChildren();setStatus("Could not load this puzzle. Try Next puzzle.","bad");updateControls();return; }
   playerColor=chess.turn();
   step=0; selected=null; hintSquare=null; lastMove=[]; solved=false; thinking=false;
   showRatingFeedback('',0);
@@ -570,14 +664,14 @@ function loadPuzzle(newPuzzle) {
   countEl.textContent=pools.length + " puzzles · Matched to your rating";
   updateRatingInfo();
   nextBtn.classList.remove("primary");
-  hintBtn.disabled=false;
   showTurn();
-  renderBoard();
+  renderBoard();updateControls();
 }
 function renderBoard() {
   if (!chess) return;
   boardEl.replaceChildren();
   const flipped=playerColor==="b";
+  const destinations=selected!==null&&!thinking&&!solved?chess.moves({square:sqName(selected),verbose:true}):[];
   for(let display=0;display<64;display++) {
     const i=flipped ? 63-display : display;
     const row=Math.floor(i/8),col=i%8;
@@ -587,9 +681,9 @@ function renderBoard() {
     if(selected===i) square.classList.add("selected");
     if(hintSquare===i) square.classList.add("hint");
     if(lastMove.includes(i)) square.classList.add("last");
-    if(selected!==null && !thinking && !solved) {
-      const from=sqName(selected);
-      const destinations=chess.moves({square:from,verbose:true});
+    if(premove && (premove.from===i||premove.to===i))square.classList.add("premove");
+    if(drag?.moved && drag.from===i)square.classList.add("dragging");
+    if(destinations.length) {
       if(destinations.some(move=>move.to===sqName(i))) {
         const isCapture=destinations.some(move=>move.to===sqName(i) && (move.isCapture() || move.isEnPassant()));
         square.classList.add(isCapture ? "legal-capture" : "legal-dot");
@@ -627,86 +721,149 @@ function renderBoard() {
     boardEl.appendChild(square);
   }
 }
-async function completePuzzle() {
+function showCorrect(){
+  overlay.hidden=false;boardEl.inert=true;
+  retryReward.hidden=true;
+  resultRating.textContent="Checkmate!";
+  resultReward.textContent="";
+  updateControls();
+}
+function focusResult(){if(!overlay.hidden&&!resultNext.disabled)resultNext.focus({preventScroll:true});}
+function completePuzzle(){
   playSound("mate");
-  solved=true; thinking=false;
-  hintBtn.disabled=true;
+  solved=true;thinking=false;premove=null;selected=null;
+  cleanupDrag();renderBoard();showCorrect();
   nextBtn.classList.add("primary");
-  if (!currentUser) {
-    setStatus("Checkmate! " + guestNotice, "good");
-    return;
+  if(!currentUser){
+    resultRating.textContent="Guest · No rating";
+    resultReward.textContent="Nice solve! Sign in to earn rewards.";
+    setStatus("Checkmate! "+guestNotice,"good");focusResult();return;
   }
-  const key = "lichess:" + puzzle.id;
-  const rewardUser = currentUser.uid;
-  if (solvedSet.has(key) && !dailyMode) {
-    setStatus("Checkmate! You've already earned coins for this puzzle.", "good");
-    return;
+  void savePuzzleReward();
+}
+async function savePuzzleReward(){
+  if(!currentUser||!puzzle||!solved||rewardBusy||failureBusy||pendingFailure)return;
+  const key="lichess:"+puzzle.id, rewardUser=currentUser.uid, token=runId;
+  if(solvedSet.has(key)&&!dailyMode){
+    resultRating.textContent="+0 ELO · "+(isFailed(puzzle.id)?"Previously failed":"Already solved");
+    resultReward.textContent="Practice complete. No repeat rewards.";
+    setStatus("Checkmate! Practice complete.","good");focusResult();return;
   }
-  if (rewardBusy) return;
-  rewardBusy = true;
-  setStatus("Checkmate! Saving your reward...", "good");
-  try {
-    const awarded = await awardPuzzle(rewardUser, puzzle.id, puzzle.rating,dailyMode && dailyStart===day() && puzzle.id===dailyPuzzle().id);
-    if (awarded.gain) showRatingFeedback('win',awarded.gain);
-    setStatus(awarded.coins ? `Checkmate! +${awarded.coins} mooncoins, +${awarded.xp} XP${awarded.gain?", +"+awarded.gain+" rating":""}.` :
-      "Checkmate! You've already earned coins for this puzzle.", "good");
-  } catch (error) {
-    console.error("Reward could not be saved", error);
-    setStatus("Checkmate! Reward couldn't be saved. Check your connection or Firestore rules.", "bad");
-  } finally {
-    rewardBusy = false;
+  rewardBusy=true;retryReward.hidden=true;updateControls();
+  resultRating.textContent="Saving result…";resultReward.textContent="";
+  setStatus("Checkmate! Saving your reward…","good");
+  try{
+    const awarded=await awardPuzzle(rewardUser,puzzle.id,puzzle.rating,dailyMode&&dailyStart===day()&&puzzle.id===dailyPuzzle().id);
+    if(token!==runId||currentUser?.uid!==rewardUser)return;
+    if(awarded.gain)showRatingFeedback("win",awarded.gain);
+    resultRating.textContent=awarded.gain?"+"+awarded.gain+" ELO":awarded.ratingLocked?"+0 ELO · Previously failed":"+0 ELO · Already solved";
+    resultReward.textContent=awarded.coins?"+"+awarded.coins+" MoonCoins · +"+awarded.xp+" XP":"Practice complete. No repeat rewards.";
+    setStatus("Checkmate! "+resultRating.textContent+".","good");
+  }catch(error){
+    if(token!==runId||currentUser?.uid!==rewardUser)return;
+    console.error("Reward could not be saved",error);
+    resultRating.textContent="Correct! Reward not saved";
+    resultReward.textContent="Check your connection or Firestore rules, then retry.";
+    retryReward.hidden=false;
+    setStatus("Checkmate! Reward couldn't be saved.","bad");
+  }finally{
+    if(currentUser?.uid===rewardUser){rewardBusy=false;updateControls();if(token===runId)focusResult();}
   }
 }
-function handleSquareClick(index) {
-  if (!sessionReady || !chess || solved || thinking) return;
-  const piece=pieceAt(index);
-  const own=piece && piece.color===playerColor;
-  if(selected===null) { if(own) {selected=index;hintSquare=null;renderBoard();} return; }
-  if(selected===index) {selected=null;renderBoard();return;}
-  if(own) {selected=index;renderBoard();return;}
-  const attempt=sqName(selected)+sqName(index);
-  const expected=puzzle.moves[step];
-  // Match the exact solution; queen promotion is the default when no promotion is specified.
-  if (attempt!==expected.slice(0,4)) {
-    playSound("error");
-    selected=null; setStatus("Not quite — try again!","bad");
-    void recordWrongMove();
-    boardEl.classList.remove("shake"); void boardEl.offsetWidth; boardEl.classList.add("shake");
-    renderBoard(); return;
-  }
-  const moved=playUci(expected);
-  if (!moved) { selected=null;setStatus("Puzzle move error. Try Next puzzle.","bad");renderBoard();return; }
-  playSound(moved.isCapture() || moved.isEnPassant() ? "capture" : chess.isCheck() ? "check" : "move");
-  lastMove=[sqIndex(expected.slice(0,2)),sqIndex(expected.slice(2,4))];
-  selected=null;hintSquare=null;step++;
-  renderBoard();
-  if(step>=puzzle.moves.length) {
-    if(chess.isCheckmate()) completePuzzle();
-    else setStatus("Puzzle data error: final position is not checkmate.","bad");
+function inputBlocked(){return !sessionReady||!chess||solved||failureBusy||!!pendingFailure||rewardBusy;}
+function clearPremove(){
+  if(!premove&&!(thinking&&selected!==null))return;
+  premove=null;selected=null;
+  if(thinking)setStatus("Opponent is responding… Premove canceled.");
+  updateControls();renderBoard();
+}
+function queuePremove(from,to){
+  if(!thinking||inputBlocked()||from===to||pieceAt(from)?.color!==playerColor)return;
+  premove={from,to};selected=null;hintSquare=null;
+  setStatus("Premove queued: "+sqName(from)+" → "+sqName(to)+".");
+  renderBoard();updateControls();
+}
+function handleSquareClick(index){
+  if(inputBlocked())return;
+  const own=pieceAt(index)?.color===playerColor;
+  if(selected===null){
+    if(own){premove=null;selected=index;hintSquare=null;renderBoard();updateControls();}
+    else if(thinking&&premove)clearPremove();
     return;
   }
+  if(selected===index){selected=null;renderBoard();return;}
+  if(own){premove=null;selected=index;renderBoard();updateControls();return;}
+  const from=selected;
+  if(thinking){queuePremove(from,index);return;}
+  attemptMove(from,index,false);
+}
+function attemptMove(fromIndex,toIndex,queued=false){
+  if(inputBlocked()||thinking)return;
+  const from=sqName(fromIndex),to=sqName(toIndex),attempt=from+to,expected=puzzle.moves[step];
+  const legal=pieceAt(fromIndex)?.color===playerColor?chess.moves({square:from,verbose:true}).filter(m=>m.to===to):[];
+  selected=null;hintSquare=null;
+  if(!legal.length){
+    setStatus(queued?"Premove canceled: not legal after the reply.":"Illegal move — try a different square.","bad");
+    renderBoard();return;
+  }
+  const chosen=legal.find(m=>m.promotion===(expected?.[4]||"q"))||legal[0];
+  const uci=attempt+(chosen.promotion||"");
+  const moved=playUci(uci);
+  if(!moved){setStatus("Could not play this move. Try again.","bad");renderBoard();return;}
+  // An alternative move that actually mates is a correct solution.
+  if(chess.isCheckmate()){
+    lastMove=[fromIndex,toIndex];completePuzzle();return;
+  }
+  if(!expected||attempt!==expected.slice(0,4)){
+    chess.undo();
+    playSound("error");recordWrongMove();
+    boardEl.classList.remove("shake");void boardEl.offsetWidth;boardEl.classList.add("shake");
+    renderBoard();return;
+  }
+  playSound(moved.isCapture()||moved.isEnPassant()?"capture":chess.isCheck()?"check":"move");
+  lastMove=[fromIndex,toIndex];step++;
+  if(step>=puzzle.moves.length){
+    setStatus("Puzzle data error: final position is not checkmate.","bad");
+    renderBoard();return;
+  }
   thinking=true;
-  setStatus("Good move! Opponent is responding...");
+  setStatus("Good move! Opponent responding — queue your next move now.","good");
+  renderBoard();updateControls();
   const thisRun=runId;
   setTimeout(()=>{
-    if(thisRun!==runId) return;
-    const reply=puzzle.moves[step];
-    const opponentMove=playUci(reply);
-    if(!opponentMove) {thinking=false;setStatus("Opponent move error. Try Next puzzle.","bad");return;}
-    playSound(opponentMove.isCapture() || opponentMove.isEnPassant() ? "capture" : chess.isCheck() ? "check" : "move");
+    if(thisRun!==runId)return;
+    const reply=puzzle.moves[step],opponentMove=playUci(reply);
+    if(!opponentMove){
+      thinking=false;premove=null;selected=null;
+      setStatus("Opponent move error. Try Next puzzle.","bad");
+      renderBoard();updateControls();return;
+    }
+    playSound(opponentMove.isCapture()||opponentMove.isEnPassant()?"capture":chess.isCheck()?"check":"move");
     lastMove=[sqIndex(reply.slice(0,2)),sqIndex(reply.slice(2,4))];
     step++;thinking=false;
-    showTurn();renderBoard();
+    const queued=premove;premove=null;
+    if(selected!==null&&pieceAt(selected)?.color!==playerColor)selected=null;
+    showTurn();renderBoard();updateControls();
+    if(queued)attemptMove(queued.from,queued.to,true);
   },500);
 }
 hintBtn.addEventListener("click",()=>{
-  if(!puzzle || solved || thinking) return;
-  const move=puzzle.moves[step];
+  if(inputBlocked()||thinking||!puzzle)return;
+  const move=puzzle.moves[step];if(!move)return;
   hintSquare=sqIndex(move.slice(0,2));
   setStatus("Hint: Move the highlighted piece.");renderBoard();
 });
-restartBtn.addEventListener("click",()=>{if(puzzle && !rewardBusy && !failureBusy)loadPuzzle(puzzle);});
-nextBtn.addEventListener("click",()=>{if(sessionReady && !rewardBusy && !failureBusy && pools.length){dailyMode=false;loadPuzzle(nextRandomPuzzle());}});
+function replayPuzzle(){if(puzzle&&!rewardBusy&&!failureBusy&&!pendingFailure)loadPuzzle(puzzle);}
+function goNext(){if(sessionReady&&!rewardBusy&&!failureBusy&&!pendingFailure&&pools.length){dailyMode=false;loadPuzzle(nextRandomPuzzle(puzzle?.id??null));}}
+restartBtn.addEventListener("click",replayPuzzle);
+nextBtn.addEventListener("click",goNext);
+resultReplay.addEventListener("click",replayPuzzle);
+resultNext.addEventListener("click",goNext);
+retryReward.addEventListener("click",()=>void savePuzzleReward());
+retryFailure.addEventListener("click",()=>void saveFailedAttempt());
+cancelPremoveBtn.addEventListener("click",clearPremove);
+document.addEventListener("keydown",event=>{if(event.key==="Escape"&&thinking)clearPremove();});
+boardEl.addEventListener("contextmenu",event=>{if(thinking&&(premove||selected!==null)){event.preventDefault();clearPremove();}});
 
 function findBoardSquare(x,y) {
   const el=document.elementFromPoint(x,y);
@@ -717,17 +874,18 @@ function clearDropTargets() { boardEl.querySelectorAll(".drop-target").forEach(s
 function cleanupDrag() {
   if(!drag)return;
   const {sourceSquare,pointerId,ghost}=drag;
-  ghost?.remove(); sourceSquare.classList.remove("dragging");clearDropTargets();
-  if(sourceSquare.hasPointerCapture?.(pointerId))sourceSquare.releasePointerCapture(pointerId);
+  ghost?.remove(); sourceSquare.classList.remove("dragging");boardEl.querySelectorAll(".dragging").forEach(sq=>sq.classList.remove("dragging"));clearDropTargets();
+  if(sourceSquare.hasPointerCapture?.(pointerId))try{sourceSquare.releasePointerCapture(pointerId);}catch{}
   drag=null;
 }
 boardEl.addEventListener("pointerdown",event=>{
-  if(!chess||solved||thinking||drag||!event.isPrimary||event.button!==0)return;
+  if(inputBlocked()||drag||!event.isPrimary||event.button!==0)return;
   const square=event.target.closest(".sq");
   if(!square||!square.querySelector(".piece"))return;
   const from=Number(square.dataset.index),piece=pieceAt(from);
   if(!piece||piece.color!==playerColor)return;
-  drag={pointerId:event.pointerId,from,piece,sourceSquare:square,startX:event.clientX,startY:event.clientY,moved:false,ghost:null};
+  if(thinking&&premove){premove=null;boardEl.querySelectorAll(".premove").forEach(sq=>sq.classList.remove("premove"));updateControls();}
+  drag={pointerId:event.pointerId,from,piece,sourceSquare:square,size:square.getBoundingClientRect().width,startX:event.clientX,startY:event.clientY,moved:false,ghost:null};
   square.setPointerCapture(event.pointerId);
 });
 document.addEventListener("pointermove",event=>{
@@ -735,7 +893,7 @@ document.addEventListener("pointermove",event=>{
   if(!drag.moved) {
     if(Math.hypot(event.clientX-drag.startX,event.clientY-drag.startY)<5)return;
     drag.moved=true;
-    const size=drag.sourceSquare.getBoundingClientRect().width;
+    const size=drag.size;
     const ghost=document.createElement("div");
     ghost.className="drag-piece "+drag.piece.color;
     const img=document.createElement("img");
@@ -746,6 +904,7 @@ document.addEventListener("pointermove",event=>{
     ghost.style.width=size+"px";ghost.style.height=size+"px";
     document.body.appendChild(ghost);drag.ghost=ghost;
     drag.sourceSquare.classList.add("dragging");
+    boardEl.querySelectorAll(".sq").forEach(sq=>{if(Number(sq.dataset.index)===drag.from)sq.classList.add("dragging");});
   }
   event.preventDefault();
   drag.ghost.style.left=event.clientX+"px";drag.ghost.style.top=event.clientY+"px";
@@ -763,7 +922,8 @@ document.addEventListener("pointerup",event=>{
   suppressClick=true;clearTimeout(clickResetTimer);
   clickResetTimer=setTimeout(()=>{suppressClick=false;},350);
   if(to===null||to===from)return;
-  selected=from;handleSquareClick(to);
+  if(inputBlocked())return;
+  if(thinking)queuePremove(from,to);else attemptMove(from,to,false);
 });
 document.addEventListener("pointercancel",event=>{if(drag&&event.pointerId===drag.pointerId)cleanupDrag();});
 window.addEventListener("blur",cleanupDrag);
@@ -772,7 +932,7 @@ boardEl.addEventListener("click",event=>{
   event.preventDefault();event.stopImmediatePropagation();
   suppressClick=false;clearTimeout(clickResetTimer);
 },true);
-updateCoins();
+updateCoins();updateControls();
 if (!pools.length) setStatus("No puzzles found. Check mate1.js, mate2.js, and mate3.js.","bad");
 onAuthStateChanged(auth, user => {
   if (!user && !isGuest()) {

@@ -1,5 +1,5 @@
 import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm";
-import { requireSession, watchProfile } from "./account.js?v=4";
+import { requireSession, watchProfile } from "./account.js?v=5";
 import { RushRun, chooseRushPuzzle, formatClock } from "./rush-engine.js?v=1";
 
 const $=id=>document.getElementById(id);
@@ -16,7 +16,7 @@ let sessionReady=false, currentUser=null, unsubscribeProfile=null;
 let mode=3, run=null, startingBest=0, finishedShown=false;
 let used=new Set(), timerHandle=null, transitionHandle=null;
 let puzzle=null, chess=new Chess(), playerColor="w", step=0, selected=null;
-let lastMove=[], solved=false, thinking=false, runId=0;
+let lastMove=[], solved=false, thinking=false, runId=0, premove=null;
 let drag=null, suppressClick=false, clickResetTimer=null;
 const localBests=new Map();
 
@@ -59,11 +59,11 @@ function renderHud(){
   $("history-area").hidden=!(run?.history.length);
   renderClock();
 }
-function canPlay(){return sessionReady&&!!run?.active&&!solved&&!thinking;}
+function canPlay(){return sessionReady&&!!run?.active&&!solved;}
 function clearCallbacks(){
   clearInterval(timerHandle);timerHandle=null;
   clearTimeout(transitionHandle);transitionHandle=null;
-  runId++;
+  runId++;premove=null;
   cleanupDrag();
 }
 function showTurn(){
@@ -142,7 +142,7 @@ function loadNextPuzzle(){
   if(!next){endRun("exhausted");return;}
   if(!checkClock())return;
   puzzle=next;chess=new Chess(puzzle.fen);playerColor=chess.turn();
-  step=0;selected=null;lastMove=[];solved=false;thinking=false;
+  step=0;selected=null;lastMove=[];solved=false;thinking=false;premove=null;
   $("puzzle-title").textContent="Mate in "+puzzle.mate;
   $("puzzle-count").textContent="Puzzle "+(run.history.length+1);
   $("rating-info").textContent="Difficulty: "+puzzle.rating;
@@ -154,21 +154,39 @@ function nextAfterFeedback(){
 }
 function recordResult(correct){
   if(!run?.record(correct)){finishView();return;}
-  selected=null;solved=true;thinking=true;
+  selected=null;solved=true;thinking=true;premove=null;
   if(correct){playSound("mate");saveBest();setStatus("Checkmate! +1 point","good");}
   else{playSound("error");setStatus("Incorrect move. One life lost.","bad");boardEl.classList.remove("shake");void boardEl.offsetWidth;boardEl.classList.add("shake");}
   renderHud();renderBoard();
   if(!run.active)finishView();else nextAfterFeedback();
 }
+function clearPremove(){
+  if(!thinking||!premove&&selected===null)return;
+  premove=null;selected=null;setStatus("Opponent responding — premove canceled.");renderBoard();
+}
+function queuePremove(from,to){
+  if(!canPlay()||!thinking||from===to||pieceAt(from)?.color!==playerColor)return;
+  premove={from,to};selected=null;
+  setStatus("Premove queued: "+sqName(from)+" → "+sqName(to)+". Esc to cancel.");renderBoard();
+}
 function handleSquareClick(index){
   if(!canPlay()||!checkClock())return;
-  const piece=pieceAt(index),own=piece?.color===playerColor;
-  if(selected===null){if(own){selected=index;renderBoard();}return;}
+  const own=pieceAt(index)?.color===playerColor;
+  if(selected===null){
+    if(own){premove=null;selected=index;renderBoard();}
+    else if(thinking&&premove)clearPremove();
+    return;
+  }
   if(selected===index){selected=null;renderBoard();return;}
-  if(own){selected=index;renderBoard();return;}
-  const from=sqName(selected),to=sqName(index),attempt=from+to,expected=puzzle.moves[step];
-  const legal=chess.moves({square:from,verbose:true}).filter(m=>m.to===to);
-  if(!legal.length){setStatus("Illegal move — try another square.","bad");selected=null;renderBoard();return;}
+  if(own){premove=null;selected=index;renderBoard();return;}
+  const from=selected;
+  if(thinking)queuePremove(from,index);else attemptMove(from,index,false);
+}
+function attemptMove(fromIndex,toIndex,queued=false){
+  if(!canPlay()||thinking||!checkClock())return;
+  const from=sqName(fromIndex),to=sqName(toIndex),attempt=from+to,expected=puzzle.moves[step];
+  const legal=pieceAt(fromIndex)?.color===playerColor?chess.moves({square:from,verbose:true}).filter(m=>m.to===to):[];
+  if(!legal.length){setStatus(queued?"Premove canceled: not legal after the reply.":"Illegal move — try another square.","bad");selected=null;renderBoard();return;}
   // Preserve the existing puzzle player's automatic promotion handling.
   const promotion=(attempt===expected.slice(0,4)&&expected[4])||"q";
   const move=moveUci(chess,attempt+(legal.some(m=>m.promotion)?promotion:""));
@@ -180,14 +198,18 @@ function handleSquareClick(index){
   step++;
   if(step>=puzzle.moves.length){thinking=true;setStatus("Puzzle data error. Skipping…","bad");renderBoard();nextAfterFeedback();return;}
   playSound(move.isCapture()||move.isEnPassant()?"capture":chess.isCheck()?"check":"move");
-  thinking=true;setStatus("Good move! Opponent responding…","good");renderBoard();
+  thinking=true;setStatus("Good move! Opponent responding — you can premove.","good");renderBoard();
   const token=runId;
   transitionHandle=setTimeout(()=>{
     if(token!==runId||!checkClock())return;
     const reply=puzzle.moves[step],opponent=moveUci(chess,reply);
-    if(!opponent){setStatus("Puzzle data error. Skipping…","bad");nextAfterFeedback();return;}
+    if(!opponent){premove=null;selected=null;setStatus("Puzzle data error. Skipping…","bad");nextAfterFeedback();return;}
     playSound(opponent.isCapture()||opponent.isEnPassant()?"capture":chess.isCheck()?"check":"move");
-    lastMove=[sqIndex(reply.slice(0,2)),sqIndex(reply.slice(2,4))];step++;thinking=false;showTurn();renderBoard();
+    lastMove=[sqIndex(reply.slice(0,2)),sqIndex(reply.slice(2,4))];step++;thinking=false;
+    const queued=premove;premove=null;
+    if(selected!==null&&pieceAt(selected)?.color!==playerColor)selected=null;
+    showTurn();renderBoard();
+    if(queued)attemptMove(queued.from,queued.to,true);
   },225);
 }
 
@@ -238,7 +260,7 @@ function renderBoard() {
   boardEl.replaceChildren();
   const enabled=canPlay();
   boardEl.setAttribute("aria-disabled",String(!enabled));
-  const destinations=enabled&&selected!==null?chess.moves({square:sqName(selected),verbose:true}):[];
+  const destinations=enabled&&!thinking&&selected!==null?chess.moves({square:sqName(selected),verbose:true}):[];
   const flipped=playerColor==="b";
   for(let display=0;display<64;display++) {
     const i=flipped ? 63-display : display;
@@ -248,6 +270,8 @@ function renderBoard() {
     square.className="sq "+((row+col)%2===0?"light":"dark");
     if(selected===i) square.classList.add("selected");
     if(lastMove.includes(i)) square.classList.add("last");
+    if(premove&&(premove.from===i||premove.to===i)){square.style.boxShadow="inset 0 0 0 4px #7fd5ff";square.style.backgroundColor="#5f8fbe";}
+    if(drag?.moved&&drag.from===i)square.classList.add("dragging");
     if(!enabled){square.tabIndex=-1;square.setAttribute("aria-disabled","true");}
     if(destinations.length) {
       if(destinations.some(move=>move.to===sqName(i))) {
@@ -297,7 +321,7 @@ function clearDropTargets() { boardEl.querySelectorAll(".drop-target").forEach(s
 function cleanupDrag() {
   if(!drag)return;
   const {sourceSquare,pointerId,ghost}=drag;
-  ghost?.remove(); sourceSquare.classList.remove("dragging");clearDropTargets();
+  ghost?.remove(); sourceSquare.classList.remove("dragging");boardEl.querySelectorAll(".dragging").forEach(sq=>sq.classList.remove("dragging"));clearDropTargets();
   if(sourceSquare.hasPointerCapture?.(pointerId))try{sourceSquare.releasePointerCapture(pointerId);}catch{}
   drag=null;
 }
@@ -307,7 +331,8 @@ boardEl.addEventListener("pointerdown",event=>{
   if(!square||!square.querySelector(".piece"))return;
   const from=Number(square.dataset.index),piece=pieceAt(from);
   if(!piece||piece.color!==playerColor)return;
-  drag={pointerId:event.pointerId,from,piece,sourceSquare:square,startX:event.clientX,startY:event.clientY,moved:false,ghost:null};
+  if(thinking&&premove){premove=null;boardEl.querySelectorAll(".sq").forEach(sq=>{sq.style.boxShadow="";sq.style.backgroundColor="";});}
+  drag={pointerId:event.pointerId,from,piece,sourceSquare:square,size:square.getBoundingClientRect().width,startX:event.clientX,startY:event.clientY,moved:false,ghost:null};
   square.setPointerCapture(event.pointerId);
 });
 document.addEventListener("pointermove",event=>{
@@ -315,7 +340,7 @@ document.addEventListener("pointermove",event=>{
   if(!drag.moved) {
     if(Math.hypot(event.clientX-drag.startX,event.clientY-drag.startY)<5)return;
     drag.moved=true;
-    const size=drag.sourceSquare.getBoundingClientRect().width;
+    const size=drag.size;
     const ghost=document.createElement("div");
     ghost.className="drag-piece "+drag.piece.color;
     const img=document.createElement("img");
@@ -326,6 +351,7 @@ document.addEventListener("pointermove",event=>{
     ghost.style.width=size+"px";ghost.style.height=size+"px";
     document.body.appendChild(ghost);drag.ghost=ghost;
     drag.sourceSquare.classList.add("dragging");
+    boardEl.querySelectorAll(".sq").forEach(sq=>{if(Number(sq.dataset.index)===drag.from)sq.classList.add("dragging");});
   }
   event.preventDefault();
   drag.ghost.style.left=event.clientX+"px";drag.ghost.style.top=event.clientY+"px";
@@ -343,7 +369,7 @@ document.addEventListener("pointerup",event=>{
   suppressClick=true;clearTimeout(clickResetTimer);
   clickResetTimer=setTimeout(()=>{suppressClick=false;},350);
   if(to===null||to===from||!canPlay()||!checkClock())return;
-  selected=from;handleSquareClick(to);
+  if(thinking)queuePremove(from,to);else attemptMove(from,to,false);
 });
 document.addEventListener("pointercancel",event=>{if(drag&&event.pointerId===drag.pointerId)cleanupDrag();});
 window.addEventListener("blur",cleanupDrag);
@@ -353,6 +379,8 @@ boardEl.addEventListener("click",event=>{
   suppressClick=false;clearTimeout(clickResetTimer);
 },true);
 
+document.addEventListener("keydown",event=>{if(event.key==="Escape")clearPremove();});
+boardEl.addEventListener("contextmenu",event=>{if(thinking&&(premove||selected!==null)){event.preventDefault();clearPremove();}});
 $("mode3").addEventListener("click",()=>{if(!run?.active&&mode!==3){mode=3;resetIdle();}});
 $("mode5").addEventListener("click",()=>{if(!run?.active&&mode!==5){mode=5;resetIdle();}});
 $("start-btn").addEventListener("click",startRun);

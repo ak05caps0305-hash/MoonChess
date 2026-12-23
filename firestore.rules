@@ -65,10 +65,24 @@ service cloud.firestore {
           && p.weeklyDaily is int && p.weeklyDaily == beforeDaily+(dailyClaim ? 1 : 0)
           && p.extraXp is int && p.extraXp == prev.get('extraXp',0)+bonus+streakBonus+quests;
       }
+      // Only the newly appended solve determines whether rating is eligible.
+      // A failed ID stays in the failed list and can never earn rating.
+      function validSolveRating() {
+        let newIds = n().solved.toSet().difference(old().solved.toSet());
+        let wasFailed = newIds.hasAny(old().get('failed', []));
+        return (
+          wasFailed
+          && !n().diff(old()).affectedKeys().hasAny(['rating','ratingHistory'])
+        ) || (
+          !wasFailed && n().rating is int
+          && (n().rating-r()) in [5,10,15]
+          && history()
+        );
+      }
       function freshReward() {
         return keys(['coins','solved','rating','ratingHistory','dailyDay','progress'])
           && appendOne(old().solved,n().solved)
-          && n().rating is int && n().rating >= r()+1 && n().rating <= r()+5 && history()
+          && validSolveRating()
           && (
             (n().coins == old().coins+10
               && n().get('dailyDay',-1) == old().get('dailyDay',-1)
@@ -83,6 +97,7 @@ service cloud.firestore {
       function wrongMove() {
         return keys(['rating','failed','ratingHistory'])
           && appendOne(old().get('failed',[]), n().failed)
+          && !n().failed.toSet().difference(old().get('failed',[]).toSet()).hasAny(old().solved)
           && n().rating is int && n().rating >= 0 && n().rating >= r()-5
           && (n().rating < r() || (r()==0 && n().rating==0)) && history();
       }

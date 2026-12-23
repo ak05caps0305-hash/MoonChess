@@ -30,27 +30,37 @@ export async function login(email,password) { const r=await signInWithEmailAndPa
 export async function logout() { leaveGuest(); if(auth) await signOut(auth); location.href='auth.html'; }
 export async function resetPassword(email) { return sendPasswordResetEmail(auth,email); }
 export function watchProfile(uid,callback) { return onSnapshot(doc(db,'users',uid),snap=>callback(snap.exists()?snap.data():{coins:0,solved:[]})); }
+// Difficulty is relative to the player's rating before the reward.
+export function ratingReward(playerRating,puzzleRating) {
+  const diff=Number(puzzleRating)-Number(playerRating);
+  return diff<=-25?5:diff>=25?15:10;
+}
 export async function awardPuzzle(uid,id,puzzleRating,daily=false) {
   const ref=doc(db,'users',uid), key='lichess:'+id;
   const result=await runTransaction(db,async tx=>{
     const snap=await tx.get(ref);
     if(!snap.exists()) throw Error('Player profile missing');
     const data=snap.data(), solved=Array.isArray(data.solved)?data.solved:[];
+    const failed=Array.isArray(data.failed)?data.failed:[];
+    const ratingLocked=failed.includes(key);
     const day=utcDay(), fresh=!solved.includes(key);
     const bonus=daily && (data.dailyDay??-1)<day;
-    if(!fresh && !bonus) return {gain:0,coins:0,xp:0};
+    if(!fresh && !bonus) return {gain:0,coins:0,xp:0,ratingLocked,alreadySolved:true};
     const {progress,xp}=advanceProgress(data,fresh,bonus,day);
     const coins=bonus?25:10;
     const update={coins:(Number(data.coins)||0)+coins,progress,...(bonus?{dailyDay:day}:{})};
     let gain=0;
     if(fresh){
       const currentRating=Number.isFinite(data.rating)?data.rating:1000;
-      gain=Math.max(1,Math.min(5,3+Math.floor((Number(puzzleRating)-currentRating)/25)));
-      update.solved=[...solved,key];update.rating=currentRating+gain;
-      update.ratingHistory=history(data,currentRating,update.rating);
+      update.solved=[...solved,key];
+      if(!ratingLocked){
+        gain=ratingReward(currentRating,puzzleRating);
+        update.rating=currentRating+gain;
+        update.ratingHistory=history(data,currentRating,update.rating);
+      }
     }
     tx.update(ref,update);
-    return {gain,coins,xp};
+    return {gain,coins,xp,ratingLocked,alreadySolved:!fresh};
   });
   if(result.xp) syncLeaderboard(uid).catch(e=>console.warn('Leaderboard sync:',e));
   return result;
