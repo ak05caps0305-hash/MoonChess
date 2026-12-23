@@ -61,5 +61,6 @@ async function change(join){
 $('join').onclick=()=>change(true);$('leave').onclick=()=>change(false);
 requireSession(async u=>{user=u;if(u){watchProfile(u.uid,p=>{$('side-coins').textContent=p.coins??0;});try{joined=await syncLeaderboard(u.uid);}catch(e){console.warn(e);$('join-status').textContent='Could not check participation. Refresh to retry.';load();return;}}controls();load();});
 </script>
+  <script defer src="legal.js?v=1"></script>
 </body>
 </html>
