@@ -76,7 +76,7 @@ export async function penalizePuzzle(uid,id,puzzleRating) {
     if(failed.includes(key)||(Array.isArray(data.solved)&&data.solved.includes(key))) return 0;
     const currentRating=Number.isInteger(data.rating)?data.rating:1000;
     const difference=Number(puzzleRating)-currentRating;
-    const loss=Math.max(1,Math.min(5,3-Math.floor(difference/25)));
+    const loss = difference <= -25 ? 15 : difference >= 25 ? 5 : 10;
     const rating=Math.max(0,currentRating-loss);
     tx.update(ref,{rating,failed:[...failed,key],ratingHistory:history(data,currentRating,rating)});
     return currentRating-rating;
